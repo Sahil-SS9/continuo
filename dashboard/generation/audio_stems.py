@@ -32,6 +32,12 @@ _child_env_module = _child_env_import.module_from_spec(_child_env_spec)
 _child_env_spec.loader.exec_module(_child_env_module)
 child_env = _child_env_module.child_env
 
+# The node package that brings a missing class (node_packages.py beside this file, stdlib, by path).
+import importlib.util as _node_packages_import
+_node_packages_spec = _node_packages_import.spec_from_file_location("film_suite_audio_stems_node_packages", Path(__file__).resolve().parent / "node_packages.py")
+_node_packages = _node_packages_import.module_from_spec(_node_packages_spec)
+_node_packages_spec.loader.exec_module(_node_packages)
+
 
 
 class _LazyNumpy:
@@ -95,7 +101,8 @@ def health(split: str, object_info: Mapping[str, Any] | None, models: Mapping[st
     entry, _graph = load_split(split)
     if object_info is None:
         return {"ready": False, "reasons": ["The local engine is not reachable"]}
-    reasons = [f"{name} is not installed in ComfyUI" for name in entry["required_classes"] if name not in object_info]
+    reasons = [f"{name} is not installed in ComfyUI" + _node_packages.missing_node_reason([name])
+               for name in entry["required_classes"] if name not in object_info]
     for model in entry["models"]:
         listed = (models or {}).get(model["folder"]) or []
         if model["name"] not in listed:

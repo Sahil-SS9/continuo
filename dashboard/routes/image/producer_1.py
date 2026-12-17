@@ -72,6 +72,7 @@ async def image_producer_catalog(request: ImageBuilderCatalogRequest) -> dict[st
     from importlib import import_module
     spec_module = import_module(contract.__package__ + ".krea2_render_spec")
     payload["sampling"] = {"samplers": list(spec_module.SAMPLERS), "schedulers": list(spec_module.SCHEDULERS), "batch_max": 1}
+    await _image_engine_model_lists()  # "installed" below is the engine's own list when it answers (model_files_1.py)
     try:
         payload["render_spec_v2"] = await asyncio.to_thread(_render_spec_v2_catalog, spec_module)
     except Exception:  # noqa: BLE001 - v1 catalog stays usable without v2

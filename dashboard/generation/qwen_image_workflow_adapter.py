@@ -24,6 +24,7 @@ QWEN_PE_REWRITE_PATTERN = r'^.*?"rewritt?e[dn]_prompt"\s*:\s*"((?:[^"\\]|\\.)*)"
 _TOKEN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _CATALOG_MODULE = None
 _GUARD_MODULE = None
+_ENDPOINT_MODULE = None
 # w41-qwen2: Qwen's official PE system prompts (QwenLM/Qwen-Image-2.1 prompt_rewrite/prompts/system_prompt_*.txt,
 # the system_prompt.txt of Qwen/Qwen-Image-2.1-PE-T2I / -PE-I2I) are part of what the rewriter weights were trained
 # on, so they are model files: Continuo ships neither text. The artist's machine holds each one byte for byte next to
@@ -62,6 +63,29 @@ def echo_owned(echoed: Any, sent: Mapping[str, Any]) -> bool:
     what it stores; every key the Suite sent must come back unchanged.
     """
     return isinstance(echoed, Mapping) and all(key in echoed and echoed[key] == value for key, value in sent.items())
+
+
+def _endpoint():
+    """comfy_endpoint by path (this module is loaded by path too)."""
+    global _ENDPOINT_MODULE
+    if _ENDPOINT_MODULE is None:
+        spec = importlib.util.spec_from_file_location("film_suite_comfy_endpoint", Path(__file__).with_name("comfy_endpoint.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _ENDPOINT_MODULE = module
+    return _ENDPOINT_MODULE
+
+
+def graph_owned(echoed: Any, sent: Any) -> bool:
+    """Whether ComfyUI's stored ``prompt[2]`` is the graph the Suite compiled. A model file in a subfolder is sent with
+    the engine's own separator, so it may come back spelled with the other one (comfy_endpoint.same_graph, by path)."""
+    return _endpoint().same_graph(echoed, sent)
+
+
+def file_listed(value: Any, options: Any) -> bool:
+    """Whether the engine's list holds this model file, by path (comfy_endpoint.model_listed): the engine lists a file
+    in a subfolder with its own separator, and the job goes with that spelling."""
+    return _endpoint().model_listed(value, options)
 
 
 def canonical_bytes(value: Any) -> bytes:
@@ -199,7 +223,7 @@ def slot_problem(graph: Mapping[str, Any], slot: Mapping[str, Any], live: Any,
         options = _spec_options(live) or []
         if chosen is None:
             return {"problem": "value_missing", **where, "pinned": None, "live": None}
-        return None if chosen in options else {"problem": "option_removed", **where, "pinned": chosen, "live": None}
+        return None if file_listed(chosen, options) else {"problem": "option_removed", **where, "pinned": chosen, "live": None}
     if pinned_kind not in ("INT", "FLOAT"):
         # STRING / BOOLEAN: the type is the whole contract (the graph's value of that type is valid).
         return None
@@ -548,7 +572,7 @@ class QwenImageWorkflowAdapter:
                            else spec[1].get("options") if isinstance(spec, list) and len(spec) > 1 and isinstance(spec[1], Mapping) else None)
                 if not isinstance(options, list):
                     schema_mismatches.append(f"{class_type}.{name}")
-                elif node["inputs"][name] not in options:
+                elif not file_listed(node["inputs"][name], options):
                     missing_files.append(node["inputs"][name])
         # w45-s1 item 1 (IMG-253): one rule for every slot (qwen_image_workflow_adapter.slot_problems): what this run
         # sends must be valid live; the recording's step, tooltip or default never refuse.
@@ -583,7 +607,7 @@ class QwenImageWorkflowAdapter:
     def effective_prompt(self, entry: dict, expected_body: dict) -> str | None:
         queued = entry.get("prompt") if isinstance(entry, Mapping) else None
         if (not isinstance(queued, (list, tuple)) or len(queued) < 4
-                or queued[2] != expected_body["prompt"] or not echo_owned(queued[3], expected_body["extra_data"])):
+                or not graph_owned(queued[2], expected_body["prompt"]) or not echo_owned(queued[3], expected_body["extra_data"])):
             raise WorkflowRequestError("history is not owned by this request")
         manifest, _ = self.load_assets(expected_body["extra_data"]["studio"]["target_id"])
         node = (entry.get("outputs") or {}).get(manifest["outputs"]["effective_prompt"]["node_id"])

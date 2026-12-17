@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import importlib.util
 import json
 import math
 import re
@@ -31,6 +32,10 @@ _HERE = Path(__file__).resolve()
 # the same lookup as generation/catalog_create_workflow_adapter.py.
 WORKFLOW_ROOT = _HERE.parents[4] / "workflows" if (_HERE.parents[4] / "workflows" / "drama3-clone-v1").is_dir() else _HERE.parents[1] / "workflows"
 TARGET_IDS = ("omnivoice-clone-v1", "omnivoice-design-v1", "drama3-clone-v1")
+# The node package that brings a missing class (generation/node_packages.py, loaded by path: this module stays standalone).
+_node_packages_spec = importlib.util.spec_from_file_location("film_suite_voice_node_packages", _HERE.parents[1] / "generation" / "node_packages.py")
+_node_packages = importlib.util.module_from_spec(_node_packages_spec)
+_node_packages_spec.loader.exec_module(_node_packages)
 VOICE_FROM = frozenset({"clip", "description"})
 SECTIONS = ("delivery", "pauses", "performance")
 CONTROL_KINDS = frozenset({"integer", "number", "boolean", "choice"})
@@ -302,7 +307,7 @@ def health(manifest: Mapping[str, Any], object_info: Mapping[str, Any] | None, m
         return {"ready": False, "reasons": ["The local engine is not running"]}
     for name in manifest["required_classes"]:
         if name not in object_info:
-            reasons.append(f"Node {name} is not installed")
+            reasons.append(f"Node {name} is not installed" + _node_packages.missing_node_reason([name]))
     graph = load_target(manifest["id"])["graph"]
     for node in graph.values():
         info = object_info.get(node["class_type"])

@@ -72,7 +72,7 @@ class ImageWorkflowRuntime:
     @staticmethod
     def _owned(prompt, pid, body):
         return (isinstance(prompt, (list, tuple)) and len(prompt) >= 4 and prompt[1] == pid
-                and prompt[2] == body["prompt"] and echo_owned(prompt[3], body["extra_data"]))
+                and comfy_endpoint.same_graph(prompt[2], body["prompt"]) and echo_owned(prompt[3], body["extra_data"]))
 
     async def poll(self, provider_prompt_id, *, expected_identity):
         job = self.jobs.get_job(expected_identity["image_producer_job_id"])

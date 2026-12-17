@@ -39,6 +39,12 @@ _child_env_module = _child_env_import.module_from_spec(_child_env_spec)
 _child_env_spec.loader.exec_module(_child_env_module)
 child_env = _child_env_module.child_env
 
+# The node package that brings a missing class (node_packages.py beside this file, stdlib, by path).
+import importlib.util as _node_packages_import
+_node_packages_spec = _node_packages_import.spec_from_file_location("film_suite_audio_effects_node_packages", Path(__file__).resolve().parent / "node_packages.py")
+_node_packages = _node_packages_import.module_from_spec(_node_packages_spec)
+_node_packages_spec.loader.exec_module(_node_packages)
+
 SCHEMA = "studio.audio-effects/1"
 _HERE = Path(__file__).resolve()
 WORKFLOW_ROOT = next((p / "workflows" / "audio-effects-v1" for p in (_HERE.parents[4], _HERE.parents[1]) if (p / "workflows" / "audio-effects-v1").is_dir()), _HERE.parents[4] / "workflows" / "audio-effects-v1")
@@ -359,7 +365,8 @@ def readiness(*, reachable: bool, object_info: Mapping[str, Any] | None, pack_he
         return {"ready": False, "state": "engine_unreachable", "reason": "The engine is not reachable"}
     missing = [name for name in entry["required_classes"] if object_info is None or name not in object_info]
     if missing:
-        return {"ready": False, "state": "pack_missing", "reason": "The VST chain node pack is not installed in ComfyUI (" + ", ".join(missing) + " missing)"}
+        return {"ready": False, "state": "pack_missing", "reason": "The VST chain node pack is not installed in ComfyUI ("
+                + ", ".join(missing) + " missing)" + _node_packages.missing_node_reason(missing)}
     if not isinstance(pack_health, Mapping) or pack_health.get("ok") is not True:
         lacking = [str(m) for m in (pack_health or {}).get("missing") or []] if isinstance(pack_health, Mapping) else []
         return {"ready": False, "state": "engine_not_ready", "reason": "The VST chain engine cannot run" + (": " + ", ".join(lacking)[:200] if lacking else "")}

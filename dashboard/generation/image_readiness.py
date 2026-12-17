@@ -24,6 +24,7 @@ from typing import Any
 
 from . import comfy_endpoint, comfyui_client, image_workflow_contract as workflow
 from . import image_workflow_run as run
+from . import node_packages
 
 SCHEMA = "studio.image-target-readiness/1"
 CACHE_SECONDS = 15.0
@@ -53,7 +54,9 @@ def _sentence(answer: Mapping[str, Any], shared: Any) -> str:
     engine = f"ComfyUI {version}" if version else "The image engine"
     parts = []
     if answer["missing_classes"]:
-        parts.append(f"{engine} has no node " + ", ".join(answer["missing_classes"]))
+        # The node package on record that brings a missing class, with its source and commit (node_packages.py).
+        parts.append(f"{engine} has no node " + ", ".join(answer["missing_classes"])
+                     + node_packages.missing_node_reason(answer["missing_classes"]))
     if answer["missing_files"]:
         parts.append(f"{engine} does not list " + ", ".join(answer["missing_files"]))
     for problem in answer["schema_problems"]:
@@ -229,10 +232,6 @@ def edit_adapter(target_id: str) -> tuple[Any, Any]:
     return module, getattr(module, class_name)
 
 
-def _norm(name: Any) -> str:
-    return str(name).replace("\\", "/")
-
-
 def _pinned_kind(value: Any, live_kind: str | None) -> str:
     """The kind the graph's VALUE has (w45-s19 item 1: read from the value first, never taken from the live input):
     a string is a choice when the live input is a choice list, else STRING; an int fits an INT or a FLOAT input; any
@@ -285,7 +284,7 @@ def graph_problems(graph: Mapping[str, Any], info: Mapping[str, Any], *, require
                 continue
             if name in _FILE_INPUTS:
                 options = rule._spec_options(live)
-                if not isinstance(options, list) or _norm(value) not in {_norm(o) for o in options}:
+                if not comfy_endpoint.model_listed(value, options):  # by path: the engine's own separator
                     missing_files.add(str(value))
                 continue
             kind = rule._spec_kind(live)

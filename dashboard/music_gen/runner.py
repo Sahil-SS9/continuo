@@ -252,6 +252,7 @@ class ComfyHTTP:
         return self._json("GET", "/queue")
 
     def submit(self, graph: Mapping[str, Any]) -> str:
+        graph = _endpoint.engine_graph(graph, self.origin)  # a model file in a subfolder: the engine's separator
         body = json.dumps({"prompt": graph, "client_id": self.client_id}).encode("utf-8")
         try:
             answer = self._json("POST", "/prompt", body, {"Content-Type": "application/json"})

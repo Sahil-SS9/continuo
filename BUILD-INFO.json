@@ -7,7 +7,7 @@
     "shot": 0,
     "style": 0
   },
-  "desktop_bytes": 6854791,
+  "desktop_bytes": 6866481,
   "excluded": [
     "__pycache__",
     "dashboard/generation/paid",
@@ -15,10 +15,10 @@
     "tests",
     "README.md"
   ],
-  "files": 530,
+  "files": 531,
   "license": "MIT",
   "requires_hermes": ">=0.22.7",
   "schema": "film-suite.catalog-build/1",
-  "source_commit": "4719c5c91bc24c437e8b7574ed8e34a4c28f98cf",
+  "source_commit": "a592c6cfe10928a09eb0a872d2d703bcfd967d28",
   "tools": 226
 }

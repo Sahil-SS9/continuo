@@ -160,7 +160,7 @@ class CatalogCreateWorkflowAdapter:
                            else spec[1].get("options") if isinstance(spec, list) and len(spec) > 1 and isinstance(spec[1], Mapping) else None)
                 if not isinstance(options, list):
                     schema_mismatches.append(f"{class_type}.{name}")
-                elif node["inputs"][name] not in options:
+                elif not _shared().file_listed(node["inputs"][name], options):
                     missing_files.append(node["inputs"][name])
         # w45-s1 item 1 (IMG-253): the one slot rule of the Qwen boundary (slot_problems): what this run sends must be
         # valid live (the run's own sampler / scheduler / file, PR #2 by @ShawnCRMer; numbers inside the live range and
@@ -175,7 +175,8 @@ class CatalogCreateWorkflowAdapter:
     def effective_prompt(self, entry: dict, expected_body: dict) -> str | None:
         queued = entry.get("prompt") if isinstance(entry, Mapping) else None
         if (not isinstance(queued, (list, tuple)) or len(queued) < 4
-                or queued[2] != expected_body["prompt"] or not _shared().echo_owned(queued[3], expected_body["extra_data"])):
+                or not _shared().graph_owned(queued[2], expected_body["prompt"])
+                or not _shared().echo_owned(queued[3], expected_body["extra_data"])):
             raise WorkflowRequestError("history is not owned by this request")
         manifest, _ = self.load_assets(expected_body["extra_data"]["studio"]["target_id"])
         node = (entry.get("outputs") or {}).get(manifest["outputs"]["effective_prompt"]["node_id"])

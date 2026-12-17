@@ -50441,7 +50441,7 @@ function createSync({ rest: rest2, projectRef, sceneIds = null, onStatus = () =>
   function onWriteError(sid, error, text2) {
     const code2 = codeOf2(error);
     if (code2 === "scene_conflict") {
-      const body2 = bodyOf2(error);
+      const body2 = bodyOf3(error);
       const current2 = body2 && body2.error && body2.error.details ? body2.error.details.current : null;
       blocked.set(sid, { kind: current2 && current2.by === "hermes" ? "hermes" : "conflict", current: current2, mine: text2 });
       return null;
@@ -50554,7 +50554,7 @@ function createSync({ rest: rest2, projectRef, sceneIds = null, onStatus = () =>
     }
   };
 }
-var SAVE_DELAY, LINES, DRAFT_PREFIX, draftStore, codeOf2, bodyOf2;
+var SAVE_DELAY, LINES, DRAFT_PREFIX, draftStore, codeOf2, bodyOf3;
 var init_sync = __esm({
   "desktop/film-suite/src/script/editor/sync.js"() {
     init_dist();
@@ -50582,7 +50582,7 @@ var init_sync = __esm({
       const m = String(error && error.message || "").match(/"code"\s*:\s*"([a-z_]{1,64})"/);
       return error && error.body && error.body.error && error.body.error.code || (m ? m[1] : "");
     };
-    bodyOf2 = (error) => {
+    bodyOf3 = (error) => {
       if (error && error.body) return error.body;
       const m = /^\d{3}: ([\s\S]*)$/.exec(String(error && error.message || ""));
       try {
@@ -54207,8 +54207,8 @@ function VaryOneSetting({ catalog, selectedLoraOptions, manualEdit, current: cur
   const stateWord2 = (st) => VARY_STATE_WORD[st] || st;
   const stateText = (cell) => cell.state === "running" ? `Running ${varyElapsed(cell, now)}` : cell.state === "done" ? keptNameOf(cell) && !renderKeep ? "Kept" : `Done ${varyElapsed(cell, now)}` : stateWord2(cell.state);
   const runNowValue = currentValue(shownVariable);
-  const settled = cells.length > 0 && !running && cells.every((cell) => cell.state !== "queued" && cell.state !== "running");
-  const sameAsLast = settled && runVariable && runVariable.id === variable.id && cells.length === values2.length && cells.every((cell, i2) => cell.value === values2[i2]);
+  const settled2 = cells.length > 0 && !running && cells.every((cell) => cell.state !== "queued" && cell.state !== "running");
+  const sameAsLast = settled2 && runVariable && runVariable.id === variable.id && cells.length === values2.length && cells.every((cell, i2) => cell.value === values2[i2]);
   const axisBlocked = Boolean(variable.axis && variable.disabled);
   const onCellKey = (event, index) => {
     const move2 = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[event.key];
@@ -60744,11 +60744,23 @@ var MUSIC_TIMING_MIXED_REGION_LIMIT = 256;
 
 // desktop/film-suite/src/project/dirty-guard.js
 var shootDirtyTransitionGuard = null;
-function registerShootDirtyGuard(guard) {
+var shootDraftProbe = null;
+function registerShootDirtyGuard(guard, unsaved = null) {
   shootDirtyTransitionGuard = typeof guard === "function" ? guard : null;
+  shootDraftProbe = shootDirtyTransitionGuard && typeof unsaved === "function" ? unsaved : null;
 }
 function unregisterShootDirtyGuard(guard) {
-  if (shootDirtyTransitionGuard === guard) shootDirtyTransitionGuard = null;
+  if (shootDirtyTransitionGuard === guard) {
+    shootDirtyTransitionGuard = null;
+    shootDraftProbe = null;
+  }
+}
+function shootDraftUnsaved() {
+  try {
+    return Boolean(shootDraftProbe && shootDraftProbe());
+  } catch {
+    return false;
+  }
 }
 
 // desktop/film-suite/src/project/epoch.js
@@ -60757,6 +60769,135 @@ var nextContextEpoch = () => {
   contextEpoch += 1;
   return contextEpoch;
 };
+
+// desktop/film-suite/src/shared/api/project-reopen.js
+var NOT_OPEN = /* @__PURE__ */ new Set(["project_not_open", "image_film_unavailable", "project_unavailable"]);
+var DEFINITIVE = /* @__PURE__ */ new Set(["project_manifest_missing", "project_folder_missing", "project_scope_mismatch"]);
+var PROJECT_ID = /^prj_[0-9a-f]{32}$/;
+var OWNER_PREFIX = "film_owner:";
+var OPENING_PATH = /^\/projects\/(?:open|open-recent|create)(?:[?#]|$)/;
+var REOPEN_SETTLE_MS = 1e4;
+var REOPEN_WAIT_MAX_MS = 3e5;
+var NOT_OPENED = Object.freeze({ opened: false, fresh: false });
+var READ_ROUTE = /\/(?:read|status|list|feed|poster|revisions|peaks|picture|contexts|catalog|thumb|thumbs|probe|health|capabilities)$/;
+var IDEMPOTENCY_IDS = ["operation_id", "client_request_id"];
+var failedHandler = null;
+function onProjectReopenFailed(handler) {
+  failedHandler = typeof handler === "function" ? handler : null;
+}
+function pageLeft(projectId, epoch, payload) {
+  try {
+    return Boolean(failedHandler) && failedHandler(projectId, epoch, payload) === true;
+  } catch {
+    return false;
+  }
+}
+var projectOfScope = (value) => typeof value === "string" && value.startsWith(OWNER_PREFIX) ? value.slice(OWNER_PREFIX.length) : null;
+var bodyOf = (options) => options && options.body && typeof options.body === "object" && !Array.isArray(options.body) ? options.body : {};
+var projectOfPart = (part) => part && typeof part === "object" ? part.project_id : null;
+var routeOf = (path) => String(path || "").split(/[?#]/)[0];
+function requestedProject(path, options) {
+  const body2 = bodyOf(options);
+  const named = [projectOfScope(body2.owner_scope), body2.project_id, projectOfPart(body2.project_ref), projectOfPart(body2.target_scope)];
+  const query = String(path || "").split("?")[1];
+  if (query) {
+    const params = new URLSearchParams(query.split("#")[0]);
+    named.push(projectOfScope(params.get("scope")), projectOfScope(params.get("owner_scope")), params.get("project_id"));
+  }
+  const ids = named.filter((id) => typeof id === "string" && PROJECT_ID.test(id));
+  return ids.length && ids.every((id) => id === ids[0]) ? ids[0] : null;
+}
+function sentAgain(path, options) {
+  const body2 = bodyOf(options);
+  const method = String(options && options.method || (options && options.body !== void 0 ? "POST" : "GET")).toUpperCase();
+  if (method === "GET" || method === "POST" && READ_ROUTE.test(routeOf(path))) return true;
+  return IDEMPOTENCY_IDS.some((key) => typeof body2[key] === "string" && body2[key] !== "") || Number.isInteger(body2.expected_revision);
+}
+function answerCode(outcome) {
+  if ("value" in outcome) {
+    const error = outcome.value && typeof outcome.value === "object" ? outcome.value.error : null;
+    return error && typeof error.code === "string" ? error.code : "";
+  }
+  const match = /^(\d{3}):\s*([\s\S]*)$/.exec(String(outcome.error && outcome.error.message || ""));
+  if (!match) return "";
+  try {
+    const body2 = JSON.parse(match[2]);
+    return body2 && body2.error && typeof body2.error.code === "string" ? body2.error.code : "";
+  } catch {
+    return "";
+  }
+}
+var settled = (promise) => Promise.resolve(promise).then((value) => ({ value }), (error) => ({ error }));
+var deliver = (outcome) => "value" in outcome ? outcome.value : Promise.reject(outcome.error);
+var answered = (outcome) => "value" in outcome && answerCode(outcome) === "";
+var imageDown = (payload) => Boolean(payload && payload.modules && payload.modules.image && payload.modules.image.state === "unavailable");
+function shownProjectOf(context) {
+  const projectId = context && context.kind === "project" && context.project ? context.project.project_id : null;
+  return typeof projectId === "string" && projectId ? { projectId, epoch: context.contextEpoch || 0, imageDown: imageDown(context) } : null;
+}
+function withProjectReopen(raw, shown, now = Date.now) {
+  const projects = /* @__PURE__ */ new Map();
+  function stateOf(projectId, epoch) {
+    const key = `${projectId}|${epoch}`;
+    if (!projects.has(key)) {
+      projects.set(key, { opening: null, opened: 0, openedAt: -Infinity, imageDown: false, gone: false, stops: /* @__PURE__ */ new Set(), waitUntil: -Infinity, passing: 0 });
+    }
+    return projects.get(key);
+  }
+  function reopen(state, projectId, epoch, sentAfter, again) {
+    if (state.opened > sentAfter) return Promise.resolve({ opened: true, fresh: false });
+    if (state.opening) return state.opening;
+    if (now() < state.waitUntil) return Promise.resolve(NOT_OPENED);
+    if (!again && now() - state.openedAt < REOPEN_SETTLE_MS) return Promise.resolve(NOT_OPENED);
+    state.opening = settled(Promise.resolve().then(() => raw("/projects/open-recent", { method: "POST", body: { project_id: projectId }, timeoutMs: 3e4 }))).then((outcome) => {
+      const payload = "value" in outcome ? outcome.value : null;
+      if (payload && payload.project && payload.project.project_id === projectId) {
+        state.opened += 1;
+        state.openedAt = now();
+        state.passing = 0;
+        state.imageDown = imageDown(payload);
+        return state.imageDown ? NOT_OPENED : { opened: true, fresh: true };
+      }
+      const code2 = answerCode(outcome);
+      if (DEFINITIVE.has(code2) && pageLeft(projectId, epoch, payload || { error: { code: code2 } })) {
+        state.gone = true;
+        return NOT_OPENED;
+      }
+      state.passing += 1;
+      state.waitUntil = now() + Math.min(REOPEN_SETTLE_MS * 2 ** (state.passing - 1), REOPEN_WAIT_MAX_MS);
+      return NOT_OPENED;
+    }).finally(() => {
+      state.opening = null;
+    });
+    return state.opening;
+  }
+  const sameProject = (before, projectId) => {
+    const current2 = shown();
+    return Boolean(current2 && current2.projectId === projectId && current2.epoch === before.epoch);
+  };
+  return async function rest2(path, options) {
+    const projectId = OPENING_PATH.test(String(path || "")) ? null : requestedProject(path, options);
+    const before = projectId ? shown() : null;
+    if (!before || before.projectId !== projectId || before.imageDown) return raw(path, options);
+    const state = stateOf(projectId, before.epoch);
+    const sentAfter = state.opened;
+    const first = await settled(raw(path, options));
+    const code2 = answerCode(first);
+    if (!NOT_OPEN.has(code2) || !sameProject(before, projectId)) return deliver(first);
+    const stop2 = `${routeOf(path)}|${code2}`;
+    if (state.gone || state.imageDown || state.stops.has(stop2)) return deliver(first);
+    const again = sentAgain(path, options);
+    const opening = await reopen(state, projectId, before.epoch, sentAfter, again);
+    if (!opening.opened || !again || !sameProject(before, projectId)) return deliver(first);
+    const second = await settled(raw(path, options));
+    if (opening.fresh && !answered(second)) {
+      state.stops.add(stop2);
+      const secondCode = answerCode(second);
+      if (NOT_OPEN.has(secondCode)) state.stops.add(`${routeOf(path)}|${secondCode}`);
+    }
+    return deliver(second);
+  };
+}
 
 // desktop/film-suite/src/project/session/project-session.js
 import { atom as atom8, useValue as useValue4 } from "@hermes/plugin-sdk";
@@ -60773,11 +60914,12 @@ function requestPage(page, payload = null) {
 
 // desktop/film-suite/src/project/session/project-session.js
 var $projectDecision = atom8(null);
-var CHOOSER_IDLE = { open: false, recent: [], error: "", busy: "", create: null, name: "", copy: false };
+var CHOOSER_IDLE = { open: false, recent: [], error: "", busy: "", create: null, name: "", copy: false, draftLost: false };
 var $projectChooser = atom8(CHOOSER_IDLE);
 var $projectDialogHost = atom8(null);
-var patchChooser = (next) => $projectChooser.set({ ...$projectChooser.get(), ..."error" in next ? { errorCode: "" } : {}, ...next });
+var patchChooser = (next) => $projectChooser.set({ ...$projectChooser.get(), ..."error" in next ? { errorCode: "", draftLost: false } : {}, ...next });
 var decisionToken = 0;
+var explicitOpenings = 0;
 var initialized = false;
 var restoreStarted = false;
 function initProjectSession() {
@@ -60889,6 +61031,15 @@ function loadRecent() {
     }
   });
 }
+onProjectReopenFailed((projectId, epoch, payload) => {
+  const shown = $shootContext.get();
+  if (explicitOpenings || !shown || !shown.project || shown.project.project_id !== projectId || (shown.contextEpoch || 0) !== epoch) return false;
+  const draftLost = shootDraftUnsaved();
+  failProjectLoad(payload);
+  if (draftLost) patchChooser({ draftLost: true });
+  loadRecent();
+  return true;
+});
 function startRestore() {
   if (restoreStarted) return;
   restoreStarted = true;
@@ -60926,6 +61077,7 @@ async function openRecent(project) {
   writeShootSession(storage, { kind: SHOOT_CONTEXT_PROJECT, project_id: projectId });
   patchChooser({ busy: "open", error: "" });
   try {
+    explicitOpenings += 1;
     const payload = await rest("/projects/open-recent", { method: "POST", body: { project_id: projectId }, timeoutMs: 3e4 });
     const next = resolveShootSession(storage, payload);
     if (!next || !next.project) {
@@ -60936,6 +61088,8 @@ async function openRecent(project) {
     if (payload && payload.landing === "timeline") requestPage("timeline");
   } catch {
     failProjectLoad();
+  } finally {
+    explicitOpenings -= 1;
   }
 }
 async function openDirectory(create = false) {
@@ -60948,6 +61102,7 @@ async function openDirectory(create = false) {
     return;
   }
   patchChooser({ busy: "open", error: "" });
+  explicitOpenings += 1;
   try {
     const payload = await rest("/projects/open", {
       method: "POST",
@@ -60971,6 +61126,8 @@ async function openDirectory(create = false) {
     commitDecision({ ...next, contextEpoch: nextContextEpoch() });
   } catch {
     failProjectLoad();
+  } finally {
+    explicitOpenings -= 1;
   }
 }
 function cancelCreateProject() {
@@ -60992,6 +61149,7 @@ async function createProject() {
     return;
   }
   const storage = shootSessionStorage();
+  explicitOpenings += 1;
   try {
     const payload = await rest("/projects/create", {
       method: "POST",
@@ -61024,6 +61182,8 @@ async function createProject() {
     commitDecision({ ...next, contextEpoch: nextContextEpoch(), created: true });
   } catch {
     patchChooser({ error: "The project could not be created." });
+  } finally {
+    explicitOpenings -= 1;
   }
 }
 function chooseNoProject() {
@@ -61227,10 +61387,11 @@ function useShootDirtyDecision(ctx) {
       })
     ]
   });
+  const musicDraftUnsaved = useCallback(() => Boolean(ctx.musicTimingDraftRef.current && ctx.musicTimingDraftRef.current.dirty === true), []);
   useEffect(() => {
-    registerShootDirtyGuard(requestMusicDirtyDecision);
+    registerShootDirtyGuard(requestMusicDirtyDecision, musicDraftUnsaved);
     return () => unregisterShootDirtyGuard(requestMusicDirtyDecision);
-  }, [requestMusicDirtyDecision]);
+  }, [requestMusicDirtyDecision, musicDraftUnsaved]);
   return {
     saved,
     migrated,
@@ -76221,7 +76382,7 @@ function histSum(text2) {
   }
   return h.toString(16).padStart(8, "0");
 }
-var bodyOf = (e) => JSON.stringify([e.sha, e.w, e.h, e.at, e.devs, e.masks, e.rows]);
+var bodyOf2 = (e) => JSON.stringify([e.sha, e.w, e.h, e.at, e.devs, e.masks, e.rows]);
 function devCompact(dev) {
   const out = {};
   for (const [k, v] of Object.entries(dev)) if (!DEVELOP_GROUPS.some((g) => g.id === k)) out[k] = v;
@@ -76264,7 +76425,7 @@ async function entryBuild(sha2, d, rows, at2) {
     out.push([String(row2.label || "").slice(0, HIST_LABEL_MAX), row2.kind === "develop" ? "d" : "s", di, mi]);
   }
   const e = { schema: HIST_SCHEMA, sha: sha2, w: d.w, h: d.h, at: at2, devs, masks, rows: out };
-  e.sum = histSum(bodyOf(e));
+  e.sum = histSum(bodyOf2(e));
   return e;
 }
 async function histFit(sha2, d) {
@@ -76290,7 +76451,7 @@ async function histDecode(sha2, w, h, e, develop) {
   try {
     if (e.schema !== HIST_SCHEMA || e.sha !== sha2 || e.w !== w || e.h !== h) return null;
     if (JSON.stringify(e).length > HIST_PICTURE_CHARS || !Array.isArray(e.rows) || !Array.isArray(e.devs) || !Array.isArray(e.masks)) return null;
-    if (!e.rows.length || e.rows.length > SEL_HISTORY_MAX + 1 || !Number.isInteger(e.at) || e.at < 0 || e.at >= e.rows.length || e.sum !== histSum(bodyOf(e))) return null;
+    if (!e.rows.length || e.rows.length > SEL_HISTORY_MAX + 1 || !Number.isInteger(e.at) || e.at < 0 || e.at >= e.rows.length || e.sum !== histSum(bodyOf2(e))) return null;
     const devs = e.devs.map((raw) => developRead({ ...raw }));
     const packs = [];
     for (const z of e.masks) {
@@ -78536,11 +78697,25 @@ var sha256 = async (bytes) => {
   }
   return sha256Bytes(bytes);
 };
+var refusalOf = (text2) => {
+  const at2 = text2.indexOf("{");
+  if (at2 < 0) return null;
+  try {
+    const body2 = JSON.parse(text2.slice(at2));
+    const said = body2 && typeof body2.error === "object" && body2.error ? body2.error : body2;
+    return said && typeof said === "object" ? { code: typeof said.code === "string" ? said.code : "", message: typeof said.message === "string" ? said.message : "" } : null;
+  } catch {
+    return null;
+  }
+};
 var errText = (error, fallback) => {
   const raw = String(error && error.message || error || "");
+  const said = refusalOf(raw);
+  if (said && /unreachable/i.test(said.code)) return "Image engine off";
+  if (said && said.message) return said.message;
   if (/unreachable|ECONN|Failed to fetch/i.test(raw)) return "Image engine off";
-  const m = raw.match(/"message"\s*:\s*"([^"]{1,200})"/);
-  return (m ? m[1] : raw.replace(/^\d+:\s*/, "").slice(0, 200)) || fallback;
+  const body2 = /(?:^|\s)\d{3}:\s*([\s\S]*)$/.exec(raw);
+  return (body2 ? body2[1].slice(0, 200) : raw) || fallback;
 };
 var decodeRgba = (pngB64, w, h) => new Promise((resolve, reject) => {
   const img = new Image();
@@ -88614,13 +88789,44 @@ function captionPromptNote(grammar) {
   return grammar === "ideogram_json" ? "Reads JSON captions · plain words go out as a built caption" : "";
 }
 
+// desktop/film-suite/src/image/workbench/parts/image-fallback-target.js
+function imageFallbackTarget(modelCatalog) {
+  if (!modelCatalog || !Array.isArray(modelCatalog.families) || modelCatalog.engine?.reachable !== true) return null;
+  const byId2 = (id) => modelCatalog.families.find((f2) => f2.id === id);
+  if (byId2(IMAGE_PRESENTATION.family.id)?.variants.some(imageVariantRunnable)) return null;
+  const proven = (v) => v.evidence?.state === "rendered";
+  const picks = [];
+  for (const row2 of imageFamilyRows(modelCatalog)) {
+    const family = byId2(row2.id);
+    if (!row2.runnable || family.provider_group) continue;
+    const variants = family.variants.filter((v2) => v2.workflow && imageVariantRunnable(v2));
+    const creates = variants.filter((v2) => v2.workflow.capabilities?.create);
+    const pool = creates.length ? creates : variants;
+    const v = pool.find(proven) || pool[0];
+    if (v) picks.push({ familyId: row2.id, variantId: v.id, proven: proven(v) });
+  }
+  const pick = picks.find((p) => p.proven) || picks[0];
+  return pick ? { familyId: pick.familyId, variantId: pick.variantId } : null;
+}
+
 // desktop/film-suite/src/image/workbench/parts/use-image-target.js
-function useImageTarget(modelCatalog, profile, ownerScope) {
+function useImageTarget(modelCatalog, profile, ownerScope, touchedRef = null) {
   const [selection, setSelection] = useState(() => storageGet("filmSuite.image.target", null));
   const [drafts, setDrafts] = useState(() => storageGet("filmSuite.image.targetDrafts", {}));
-  const familyId = selection?.familyId || IMAGE_PRESENTATION.family.id;
+  const [fallback, setFallback] = useState(null);
+  const [firstProfile] = useState(profile);
+  useEffect(() => {
+    if (fallback !== null || selection) return;
+    if (!touchedRef || touchedRef.current || profile !== firstProfile || imageModelRecents()[0] === IMAGE_PRESENTATION.family.id) {
+      setFallback(false);
+      return;
+    }
+    if (modelCatalog) setFallback(imageFallbackTarget(modelCatalog) || false);
+  }, [modelCatalog, selection, fallback, profile]);
+  const chosen = selection || fallback || null;
+  const familyId = chosen?.familyId || IMAGE_PRESENTATION.family.id;
   const family = modelCatalog?.families.find((f2) => f2.id === familyId);
-  const variant2 = family?.variants.find((v) => v.id === (selection?.variantId || profile));
+  const variant2 = family?.variants.find((v) => v.id === (chosen?.variantId || profile));
   const descriptor = variant2?.workflow || null;
   const targetId = descriptor?.target_id || variant2?.suite_targets?.[0] || "";
   const draftKey2 = `${ownerScope}|${targetId}`;
@@ -88651,6 +88857,7 @@ function useImageTarget(modelCatalog, profile, ownerScope) {
     const next = v.workflow ? { familyId: familyId2, variantId: v.id } : null;
     storageSet("filmSuite.image.target", next);
     setSelection(next);
+    setFallback(false);
   };
   const references = (descriptor?.media_roles || []).flatMap((r) => media[r.id] || []);
   const run = descriptor?.run || null;
@@ -90169,6 +90376,9 @@ var IMAGE_BRIDGE_SPEC_KEYS = ["profile", "steps", "cfg", "sampler", "scheduler",
 var IMAGE_BRIDGE_NOTE_MS = 4500;
 var bridgeText = (value, max) => String(value == null ? "" : value).replace(/(^|[\s"'(=])(?:[A-Za-z]:[\\/]|\\\\|\/(?:Users|home|tmp|var|mnt)\/)\S*/g, "$1[path]").slice(0, max);
 var bridgeJobId = (value) => typeof value === "string" && IMAGE_BRIDGE_JOB_RE.test(value) ? value : null;
+var bridgeEditJob = (job) => job ? { ...job, text: bridgeText(job.text, 240) } : job;
+var bridgeGenerative = (generative) => ({ ...generative, job: bridgeEditJob(generative.job) });
+var bridgeOutpaint = (outpaint) => ({ ...outpaint, job: bridgeEditJob(outpaint.job), ..."accept_failed" in outpaint ? { accept_failed: bridgeText(outpaint.accept_failed, 240) } : {} });
 var bridgeSpec = (spec) => {
   if (!spec || typeof spec !== "object" || IMAGE_BRIDGE_SPEC_KEYS.some((key) => !(key in spec))) return null;
   return {
@@ -90251,7 +90461,7 @@ function imageBridgeSnapshot(live2) {
     },
     // Develop of the picture open in Edit: the Light, Color, Color Mixer, Grading, Tone Curve, Detail and Effects values. Omitted (not null) without
     // one, so a backend from before the field still accepts every other snapshot.
-    ...live2.develop ? { develop: { light: { ...live2.develop.light }, ...live2.develop.color ? { color: { ...live2.develop.color } } : {}, ...live2.develop.mixer ? { mixer: { ...live2.develop.mixer } } : {}, ...live2.develop.grading ? { grading: { ...live2.develop.grading } } : {}, ...live2.develop.curve ? { curve: { ...live2.develop.curve } } : {}, ...live2.develop.detail ? { detail: { ...live2.develop.detail } } : {}, ...live2.develop.effects ? { effects: { ...live2.develop.effects } } : {}, neutral: Boolean(live2.develop.neutral), ...live2.develop.before ? { before: true } : {}, ...live2.develop.clipping && (live2.develop.clipping.shadows || live2.develop.clipping.highlights) ? { clipping: { shadows: Boolean(live2.develop.clipping.shadows), highlights: Boolean(live2.develop.clipping.highlights) } } : {}, ...live2.develop.presets ? { presets: { names: live2.develop.presets.presets.map((x) => x.name), current: live2.develop.presets.current, copied: Boolean(live2.develop.presets.copied), ...live2.develop.presets.clipboard && live2.develop.presets.clipboard.length ? { clipboard: [...live2.develop.presets.clipboard] } : {}, ...live2.develop.presets.preview ? { preview: live2.develop.presets.preview } : {} } } : {}, ...live2.develop.white_balance ? { white_balance: { mode: live2.develop.white_balance.mode, picking: Boolean(live2.develop.white_balance.picking) } } : {}, ...live2.develop.off && live2.develop.off.length ? { off: [...live2.develop.off] } : {}, ...live2.develop.histogram ? { histogram: { mean: live2.develop.histogram.mean, shadows_clipped: live2.develop.histogram.shadows_clipped, highlights_clipped: live2.develop.histogram.highlights_clipped } } : {}, history: live2.develop.history, ...live2.develop.mode ? { mode: live2.develop.mode } : {}, ...live2.develop.masks && live2.develop.masks.length ? { masks: live2.develop.masks, mask_selected: live2.develop.mask_selected == null ? null : live2.develop.mask_selected, ...live2.develop.mask_component == null ? {} : { mask_component: live2.develop.mask_component }, ...typeof live2.develop.mask_pins === "boolean" ? { mask_pins: live2.develop.mask_pins } : {}, ...live2.develop.mask_overlay ? { mask_overlay: { ...live2.develop.mask_overlay } } : {} } : {}, ...live2.develop.generative ? { generative: live2.develop.generative } : {}, ...live2.develop.crop ? { crop: live2.develop.crop } : {}, ...live2.develop.outpaint ? { outpaint: live2.develop.outpaint } : {} } } : {},
+    ...live2.develop ? { develop: { light: { ...live2.develop.light }, ...live2.develop.color ? { color: { ...live2.develop.color } } : {}, ...live2.develop.mixer ? { mixer: { ...live2.develop.mixer } } : {}, ...live2.develop.grading ? { grading: { ...live2.develop.grading } } : {}, ...live2.develop.curve ? { curve: { ...live2.develop.curve } } : {}, ...live2.develop.detail ? { detail: { ...live2.develop.detail } } : {}, ...live2.develop.effects ? { effects: { ...live2.develop.effects } } : {}, neutral: Boolean(live2.develop.neutral), ...live2.develop.before ? { before: true } : {}, ...live2.develop.clipping && (live2.develop.clipping.shadows || live2.develop.clipping.highlights) ? { clipping: { shadows: Boolean(live2.develop.clipping.shadows), highlights: Boolean(live2.develop.clipping.highlights) } } : {}, ...live2.develop.presets ? { presets: { names: live2.develop.presets.presets.map((x) => x.name), current: live2.develop.presets.current, copied: Boolean(live2.develop.presets.copied), ...live2.develop.presets.clipboard && live2.develop.presets.clipboard.length ? { clipboard: [...live2.develop.presets.clipboard] } : {}, ...live2.develop.presets.preview ? { preview: live2.develop.presets.preview } : {} } } : {}, ...live2.develop.white_balance ? { white_balance: { mode: live2.develop.white_balance.mode, picking: Boolean(live2.develop.white_balance.picking) } } : {}, ...live2.develop.off && live2.develop.off.length ? { off: [...live2.develop.off] } : {}, ...live2.develop.histogram ? { histogram: { mean: live2.develop.histogram.mean, shadows_clipped: live2.develop.histogram.shadows_clipped, highlights_clipped: live2.develop.histogram.highlights_clipped } } : {}, history: live2.develop.history, ...live2.develop.mode ? { mode: live2.develop.mode } : {}, ...live2.develop.masks && live2.develop.masks.length ? { masks: live2.develop.masks, mask_selected: live2.develop.mask_selected == null ? null : live2.develop.mask_selected, ...live2.develop.mask_component == null ? {} : { mask_component: live2.develop.mask_component }, ...typeof live2.develop.mask_pins === "boolean" ? { mask_pins: live2.develop.mask_pins } : {}, ...live2.develop.mask_overlay ? { mask_overlay: { ...live2.develop.mask_overlay } } : {} } : {}, ...live2.develop.generative ? { generative: bridgeGenerative(live2.develop.generative) } : {}, ...live2.develop.crop ? { crop: live2.develop.crop } : {}, ...live2.develop.outpaint ? { outpaint: bridgeOutpaint(live2.develop.outpaint) } : {} } } : {},
     // The canvas view (zoom, visible part 0..1, full view); omitted without a picture on the canvas.
     ...live2.canvas ? { canvas: live2.canvas } : {},
     // Lane panel: seed mode and size of the Generate controls; omitted without the panel (older backends accept the rest).
@@ -91268,7 +91478,20 @@ function useImageWorkbench(options = {}) {
       return stopFollowing;
     }
   });
-  const imageTarget = useImageTarget(modelCatalog, profile, ownerScope);
+  const touchedRef = useRef(false);
+  useEffect(() => {
+    const root = rootRef && rootRef.current;
+    if (touchedRef.current || !root) return void 0;
+    const mark = () => {
+      touchedRef.current = true;
+    };
+    const events = ["pointerdown", "keydown", "input"];
+    for (const name2 of events) root.addEventListener(name2, mark, true);
+    return () => {
+      for (const name2 of events) root.removeEventListener(name2, mark, true);
+    };
+  });
+  const imageTarget = useImageTarget(modelCatalog, profile, ownerScope, touchedRef);
   const {
     stopFollowing,
     submitGeneration,
@@ -100755,10 +100978,10 @@ function chooseScriptFile() {
     input.accept = SCRIPT_EXTENSIONS.map((ext) => "." + ext).join(",");
     input.setAttribute("data-testid", "script-import-file");
     input.style.display = "none";
-    let settled = false;
+    let settled2 = false;
     const done = (file) => {
-      if (settled) return;
-      settled = true;
+      if (settled2) return;
+      settled2 = true;
       input.remove();
       resolve(file || null);
     };
@@ -101205,14 +101428,14 @@ var REFERENCE_CSS = `
 .fmc-refopt:hover,.fmc-refopt[aria-selected=true]{background:var(--fw-hover)}
 .fmc-ref{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fw-fs);color:var(--ui-text-primary)}
 `;
-function projectOfScope(ownerScope) {
+function projectOfScope2(ownerScope) {
   const m = /^film_owner:(prj_[0-9a-f]{32})$/.exec(String(ownerScope || ""));
   return m ? { project_id: m[1] } : null;
 }
 function useItemMenuHost(ownerScope, onOpenLarge = null) {
   const [menu, setMenu] = useState(null);
   const [namer, setNamer] = useState(null);
-  const project = projectOfScope(ownerScope);
+  const project = projectOfScope2(ownerScope);
   const script = useProjectScript(project);
   useProjectReferences(project);
   const open = (event, item) => {
@@ -105181,10 +105404,10 @@ modified ${humanWhen(Number(file.modified) * 1e3, now)}${sound2 ? "\n" + (file.p
   const shownFileList = filesMode ? shownFiles : binFiles;
   const selectedFile = selectedFileAny && shownFileList.some((file) => file.id === selectedFileAny.id) ? selectedFileAny : null;
   const selectedShown = selected && visible.some((item) => item.id === selected.id) ? selected : null;
-  const settled = Boolean(feed.query.data) && !(library.query && library.query.isFetching);
+  const settled2 = Boolean(feed.query.data) && !(library.query && library.query.isFetching);
   useEffect(() => {
-    if (settled && selectedId && !visible.some((item) => item.id === selectedId)) col.setSelected(null);
-  }, [settled, selectedId, visible.map((item) => item.id).join("|")]);
+    if (settled2 && selectedId && !visible.some((item) => item.id === selectedId)) col.setSelected(null);
+  }, [settled2, selectedId, visible.map((item) => item.id).join("|")]);
   useEffect(() => {
     if (fileId && listedRoots && !shownFileList.some((file) => file.id === fileId)) setFileId(null);
   }, [fileId, shownFileList.map((file) => file.id).join("|")]);
@@ -115097,12 +115320,12 @@ function useOwnDeliverStores() {
 function DeliverScope({ stores, children }) {
   return React7.createElement(deliverContext().Provider, { value: stores }, children);
 }
-function useDeliverPage(deliver, setDeliver, available) {
+function useDeliverPage(deliver2, setDeliver, available) {
   const { state: $deliverState2, request: $deliverRequest2 } = useDeliverStores();
   useEffect(() => {
     const now = $deliverState2.get();
-    if (now.open !== deliver || now.available !== available) $deliverState2.set({ open: deliver, available });
-  }, [deliver, available, $deliverState2]);
+    if (now.open !== deliver2 || now.available !== available) $deliverState2.set({ open: deliver2, available });
+  }, [deliver2, available, $deliverState2]);
   useEffect(() => {
     const apply = () => {
       const ask = $deliverRequest2.get();
@@ -116344,8 +116567,8 @@ function FilmSuiteTimelineModule({ visible = true, project = null, ownerScope = 
   const [inspOver, setInspOver] = useState(false);
   const [dragText, setDragText] = useState("");
   const [menu, setMenu] = useState(null);
-  const [deliver, setDeliver] = useState(false);
-  useDeliverPage(deliver, setDeliver, Boolean(model));
+  const [deliver2, setDeliver] = useState(false);
+  useDeliverPage(deliver2, setDeliver, Boolean(model));
   const [cutSheet, setCutSheet] = useState(false);
   const [pane, setPane] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -116375,7 +116598,7 @@ function FilmSuiteTimelineModule({ visible = true, project = null, ownerScope = 
     $cutInspectorRequest.set(null);
     setInspShown(inspRequest.visible === true);
   }, [inspRequest]);
-  const inspDocked = wide && !deliver && Boolean(project && model) && inspShown;
+  const inspDocked = wide && !deliver2 && Boolean(project && model) && inspShown;
   useEffect(() => {
     $cutInspector.set({ ...$cutInspector.get(), visible: inspShown, docked: inspDocked, wide });
   }, [inspShown, inspDocked, wide]);
@@ -116415,7 +116638,7 @@ function FilmSuiteTimelineModule({ visible = true, project = null, ownerScope = 
       if (model) setDeliver((d) => !d);
       return true;
     }
-    if (deliver || cutSheet) return false;
+    if (deliver2 || cutSheet) return false;
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key === "[" && wide) {
       setInspShown(!inspShown);
       return true;
@@ -116982,7 +117205,7 @@ function FilmSuiteTimelineModule({ visible = true, project = null, ownerScope = 
     };
     const col = [
       // w33-design GEM-201 point 1: the page bar is the top row of the work column (Deliver brings its own).
-      deliver ? null : jsx145(TimelineReadouts, {
+      deliver2 ? null : jsx145(TimelineReadouts, {
         edit,
         model,
         transport,
@@ -116997,12 +117220,12 @@ function FilmSuiteTimelineModule({ visible = true, project = null, ownerScope = 
           setCutSheet((c) => !c);
         },
         cutOpen: cutSheet,
-        onShowInspector: wide && !deliver && !inspShown ? () => setInspShown(true) : null,
+        onShowInspector: wide && !deliver2 && !inspShown ? () => setInspShown(true) : null,
         onAdd: onOpenMedia ? pickForCut : null,
         /* lane w14-cut item 4: also on the empty cut (pick mode stays reachable when V1's primary shows the column) */
         addTitle: cutPlace(model, transport.frame).title.replace("Add to cut: ", "Add from Media: ")
       }, "bar"),
-      deliver ? null : jsxs124("div", { className: "tlv-viewer", "data-testid": "tl-viewer", "data-viewer": srcShown ? "source" : "timeline", children: [
+      deliver2 ? null : jsxs124("div", { className: "tlv-viewer", "data-testid": "tl-viewer", "data-viewer": srcShown ? "source" : "timeline", children: [
         jsxs124("div", { className: "tlv-vhead", children: [
           jsxs124("div", { className: "fw-seg tlv-vseg", role: "group", "aria-label": "Viewer", "data-testid": "tl-viewer-switch", children: [
             jsx145("button", { type: "button", className: "fw-tlbtn", "aria-pressed": !srcShown, "data-viewer": "timeline", title: "Show the cut (Esc)", onClick: () => setViewer("timeline"), children: "Timeline" }, "t"),
@@ -117051,14 +117274,14 @@ function FilmSuiteTimelineModule({ visible = true, project = null, ownerScope = 
       ] }, "viewer"),
       splitter,
       // Deliver (board E7-resolve) brings its own viewer and transport; the Cut's viewer, transport and tool row step aside.
-      deliver ? null : jsx145(TransportBar, { transport, model, tcTestid: "tl-tc" }, "transport"),
+      deliver2 ? null : jsx145(TransportBar, { transport, model, tcTestid: "tl-tc" }, "transport"),
       menu ? jsx145(ClipMenu, { menu: { ...menu, title: "Clip" }, model, items: menuItems(menu), onRun: (it) => runMenu(it, menu), onClose: () => setMenu(null) }, "menu") : null,
-      deliver ? null : jsx145(ToolRow, { tool, onTool: (id) => setPrefs({ tool: id }), toggles: { snap: snapOn, linked: linkedOn, beats: beatsOn }, onToggle: (key) => setPrefs({ [key]: !{ snap: snapOn, linked: linkedOn, beats: beatsOn }[key] }), onReset: () => setPrefs({ tool: void 0, snap: void 0, linked: void 0, beats: void 0 }), edit, view: viewRef, fit: fitTool() }, "tools"),
+      deliver2 ? null : jsx145(ToolRow, { tool, onTool: (id) => setPrefs({ tool: id }), toggles: { snap: snapOn, linked: linkedOn, beats: beatsOn }, onToggle: (key) => setPrefs({ [key]: !{ snap: snapOn, linked: linkedOn, beats: beatsOn }[key] }), onReset: () => setPrefs({ tool: void 0, snap: void 0, linked: void 0, beats: void 0 }), edit, view: viewRef, fit: fitTool() }, "tools"),
       // The Hermes line sits between the tool row and the tracks (board E5-A): "Hermes … · Show change · Undo".
       hermes.entry ? jsx145(HermesDidLine2, { entry: hermes.entry, busy: hermes.busy, error: hermes.error, onUndo: hermes.undo, onDismiss: hermes.dismiss, onShow: hermes.entry.ids.size ? showHermes : null }, "hermes") : null,
       edit.note ? jsx145(EditNote, { note: edit.note, onShow: edit.showChange, onDismiss: edit.dismissNote }, "note") : null,
       !edit.note && subs.note ? jsx145(EditNote, { note: subs.note, onShow: subs.refetch, onDismiss: subs.dismiss }, "subnote") : null,
-      deliver ? jsx145(DeliverPage, { project, doc: doc2, model, marks: transport.marks, edit, ownerScope, visible, onClose: () => setDeliver(false) }, "deliver") : null,
+      deliver2 ? jsx145(DeliverPage, { project, doc: doc2, model, marks: transport.marks, edit, ownerScope, visible, onClose: () => setDeliver(false) }, "deliver") : null,
       cutSheet ? jsx145(CutSheet, { project, doc: doc2, model, state: edit.state || doc2 && doc2.state || defaultState(), edit, playhead: transport.frame, onSeek: transport.seek, onClose: () => setCutSheet(false) }, "cut") : null,
       jsx145(TimelineTracks, {
         model,
@@ -117085,7 +117308,7 @@ function FilmSuiteTimelineModule({ visible = true, project = null, ownerScope = 
       jsx145("div", { className: "tlv-col", children: col }, "col"),
       ...inspDocked ? PaneSplitters({ panes: inspPane, fwW: pane.w + cutPanes.media, dockOpen: false, flip: true, inspLabel: "Inspector width", testids: ["tl-split-insp", "tl-split-none"] }) : [],
       // Deliver is a page of its own (board E7-pro): no inspector beside it, the page takes the whole width.
-      deliver ? null : wide ? inspShown ? selection && selection.kind === "sub" && subs.data ? jsx145(SubtitleInspector, { subs, model, selection, playhead: transport.frame, onSelect: setSelection, onClose: () => setInspShown(false), hideTitle: "Hide the inspector (Ctrl+[)" }, "insp") : jsx145(CutInspector, { ...insp, onClose: () => setInspShown(false), hideTitle: "Hide the inspector (Ctrl+[)" }, "insp") : null : inspOver ? jsx145(CutInspectorOver, { insp, onClose: () => setInspOver(false) }, "insp") : selection && selection.kind === "sub" && subs.data ? jsx145("div", { className: "tlv-over tlv-sheet", "data-testid": "tl-inspector-over", children: jsx145(SubtitleInspector, { subs, model, selection, playhead: transport.frame, onSelect: setSelection, onClose: () => setSelection(null), hideTitle: "Close (Esc)" }) }, "insp") : null
+      deliver2 ? null : wide ? inspShown ? selection && selection.kind === "sub" && subs.data ? jsx145(SubtitleInspector, { subs, model, selection, playhead: transport.frame, onSelect: setSelection, onClose: () => setInspShown(false), hideTitle: "Hide the inspector (Ctrl+[)" }, "insp") : jsx145(CutInspector, { ...insp, onClose: () => setInspShown(false), hideTitle: "Hide the inspector (Ctrl+[)" }, "insp") : null : inspOver ? jsx145(CutInspectorOver, { insp, onClose: () => setInspOver(false) }, "insp") : selection && selection.kind === "sub" && subs.data ? jsx145("div", { className: "tlv-over tlv-sheet", "data-testid": "tl-inspector-over", children: jsx145(SubtitleInspector, { subs, model, selection, playhead: transport.frame, onSelect: setSelection, onClose: () => setSelection(null), hideTitle: "Close (Esc)" }) }, "insp") : null
     ] });
   };
   return jsxs124("div", {
@@ -117558,6 +117781,8 @@ function ProjectStartScreen({ onDropFiles = null } = {}) {
       jsxs125("div", { className: "fss-in", children: [
         ...body2,
         !create && chooser.error ? jsxs125("p", { className: "fss-error", role: "alert", children: [chooser.error, chooser.errorCode ? jsx146("small", { children: ` (${chooser.errorCode})` }) : null] }, "error") : null,
+        // The project the page showed is gone from its folder (project-session.js): its timing draft could not be saved there.
+        !create && chooser.draftLost ? jsx146("p", { className: "fss-error", role: "alert", "data-testid": "start-draft-lost", children: "Unsaved timing changes were not kept" }, "draft") : null,
         dropNote ? jsx146("p", { className: "fss-error", role: "alert", "data-testid": "start-drop-note", children: dropNote }, "drop") : null
       ] }, "in"),
       drag ? jsx146("div", { className: "fss-drop", "data-testid": "start-drop", "aria-hidden": "true", children: jsx146("span", { className: "fss-drop-t", children: "Drop to open" }) }, "drop") : null
@@ -134748,7 +134973,7 @@ var runtime_default = {
   name: "Continuo",
   description: "Continuo film suite: Script, Image, Video, Cut, Audio and Deliver",
   register(ctx) {
-    rest = ctx.rest;
+    rest = withProjectReopen(ctx.rest, () => shownProjectOf($shootContext.get()));
     Promise.resolve().then(() => rest("/projects/image-producer/session", { method: "POST" })).catch(() => {
     });
     setSdkDoors(ctx);

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import importlib.util
 import json
 import math
 import re
@@ -30,6 +31,10 @@ _HERE = Path(__file__).resolve()
 # Repository layout first (workflows/ at the root), else the installed plugin's copy (dashboard/workflows).
 WORKFLOW_ROOT = _HERE.parents[4] / "workflows" if (_HERE.parents[4] / "workflows" / "sa3-small-music-v1").is_dir() else _HERE.parents[1] / "workflows"
 TARGET_IDS = ("sa3-small-music-v1", "yue2-song-v1", "foundation1-loop-v1")
+# The node package that brings a missing class (generation/node_packages.py, loaded by path: this module stays standalone).
+_node_packages_spec = importlib.util.spec_from_file_location("film_suite_music_node_packages", _HERE.parents[1] / "generation" / "node_packages.py")
+_node_packages = importlib.util.module_from_spec(_node_packages_spec)
+_node_packages_spec.loader.exec_module(_node_packages)
 ENGINES = frozenset({"sa3", "yue2", "foundation1"})
 HEADROOM_DB = -6
 CONTROL_KINDS = frozenset({"integer", "number", "boolean", "text", "choice"})
@@ -428,7 +433,7 @@ def health(manifest: Mapping[str, Any], object_info: Mapping[str, Any] | None, m
     classes = sorted({name for entry in manifest["graphs"].values() for name in entry["required_classes"]})
     for name in classes:
         if name not in object_info:
-            reasons.append(f"Node {name} is not installed")
+            reasons.append(f"Node {name} is not installed" + _node_packages.missing_node_reason([name]))
     for graph in graphs.values():
         for node in graph.values():
             info = object_info.get(node["class_type"])

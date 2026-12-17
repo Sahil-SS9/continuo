@@ -5,7 +5,10 @@ plugin router runs, so this module uses no Hermes internal: it decides only
 WHICH authenticated caller a request is.  A hosted sign-in carries a verified
 ``Session`` (public ``hermes_cli.dashboard_auth``) on ``request.state.session``.
 The Desktop person is an HTTP request on the plugin mount in a Hermes Desktop
-backend, from a loopback peer to a loopback ``Host``.  Hermes' own tool calls run
+backend, from a loopback peer to a loopback ``Host``.  A Desktop backend is one
+started with ``HERMES_DESKTOP=1`` (Hermes before 1.0), or, on Hermes 1.0, where
+Desktop talks to the shared gateway, a request Hermes admitted with its native
+grant (``_native_desktop_grant``).  Hermes' own tool calls run
 in-process (marked by ``trusted_agent_call``) and can only reuse a scope the
 person established; they never establish one.
 
@@ -37,7 +40,10 @@ _MAX_ID_TEXT = 256
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 _PLUGIN_MOUNT = "/api/plugins/film-suite/"  # where Hermes mounts plugin_api.router (plugin id film-suite)
 _DESKTOP_SCOPE_NONCE = None
+_DESKTOP_SCOPE_BY_GRANT = False  # the person reached the scope with Hermes' native grant (Hermes 1.0 Desktop)
 _DESKTOP_SCOPE_NONCE_LOCK = threading.Lock()
+_NATIVE_GRANT_PURPOSE = "native-http"  # Hermes' grant for the Desktop app's own HTTP calls
+_NATIVE_GRANT_CAPABILITIES = frozenset({"http:owner"})
 _AGENT_SENTINEL = object()
 _AGENT_CALL = contextvars.ContextVar("studio_trusted_agent_call", default=None)
 
@@ -194,27 +200,50 @@ def _routed_through_the_plugin_mount(request: Any) -> bool:
     return path.startswith(_PLUGIN_MOUNT)
 
 
+def _native_desktop_grant(request: Any) -> bool:
+    """True when Hermes admitted ``request`` with its native grant: the Hermes 1.0 Desktop app on this computer.
+
+    Hermes 1.0 Desktop no longer starts its own backend with ``HERMES_DESKTOP=1``; it talks to the shared gateway, and
+    every call it makes carries a single-use ticket from the gateway's owner-only control channel, sent from loopback
+    without an ``Origin``.  Hermes redeems it before any route runs and records the grant on
+    ``request.state.native_http_principal`` (``hermes_cli.dashboard_auth.native_http``); Hermes' own "the app on this
+    computer" routes accept exactly that.  A browser tab, another computer and a forwarded token cannot present it.
+    Only the owner grant counts (purpose ``native-http``, capabilities ``{"http:owner"}``), never another value there.
+    """
+    try:
+        grant = getattr(getattr(request, "state"), "native_http_principal", None)
+    except Exception:
+        return False
+    if type(grant) is not dict:
+        return False
+    return grant.get("purpose") == _NATIVE_GRANT_PURPOSE and grant.get("capabilities") == _NATIVE_GRANT_CAPABILITIES
+
+
 def _desktop_loopback_request_is_authenticated(request: Any) -> str:
     """Establish the Desktop person's scope from a request Hermes already authenticated.
 
     Hermes refuses an unauthenticated ``/api/plugins/film-suite/*`` request before this router runs, so this module
     asks no Hermes internal (catalog review: "trust the request that reaches you").  It decides only WHICH
     authenticated caller this is: the Desktop person is an HTTP request on the plugin mount, in a Hermes Desktop
-    backend (``HERMES_DESKTOP=1``), from a loopback peer to a loopback ``Host``.  A Hermes tool call (in-process,
-    marked by ``trusted_agent_call``) never establishes it, whatever the request looks like.
+    backend (``HERMES_DESKTOP=1``) or admitted with Hermes' native grant (Hermes 1.0), from a loopback peer to a
+    loopback ``Host``.  A Hermes tool call (in-process, marked by ``trusted_agent_call``) never establishes it,
+    whatever the request looks like.
     """
     if _AGENT_CALL.get() is _AGENT_SENTINEL:
         _fail("caller_identity_unavailable")
-    if os.environ.get("HERMES_DESKTOP") != "1":
+    desktop_backend = os.environ.get("HERMES_DESKTOP") == "1"
+    if not desktop_backend and not _native_desktop_grant(request):
         _fail("caller_identity_unavailable")
     if not _routed_through_the_plugin_mount(request) or not _loopback_peer_and_host(request):
         _fail("caller_identity_unavailable")
     # Only the person's HTTP request may establish the process scope.
-    global _DESKTOP_SCOPE_NONCE
+    global _DESKTOP_SCOPE_NONCE, _DESKTOP_SCOPE_BY_GRANT
     try:
         with _DESKTOP_SCOPE_NONCE_LOCK:
             if _DESKTOP_SCOPE_NONCE is None:
                 _DESKTOP_SCOPE_NONCE = secrets.token_hex(32)
+            if not desktop_backend:
+                _DESKTOP_SCOPE_BY_GRANT = True
             nonce = _DESKTOP_SCOPE_NONCE
     except Exception:
         _fail("caller_identity_unavailable")
@@ -301,8 +330,9 @@ def resolve_trusted_image_film_caller_scope(request: Any) -> TrustedImageFilmCal
         )
 
     if _AGENT_CALL.get() is _AGENT_SENTINEL:
-        # A marker is not an identity: it can only reuse a scope the person established, in-process on loopback.
-        if os.environ.get("HERMES_DESKTOP") != "1" or not _loopback_peer_and_host(request):
+        # A marker is not an identity: it can only reuse a scope the person established, in-process on loopback, in a
+        # Desktop backend or after the person came with Hermes' native grant (``_DESKTOP_SCOPE_BY_GRANT``).
+        if (os.environ.get("HERMES_DESKTOP") != "1" and not _DESKTOP_SCOPE_BY_GRANT) or not _loopback_peer_and_host(request):
             _fail("caller_identity_unavailable")
         with _DESKTOP_SCOPE_NONCE_LOCK:
             desktop_server_instance = _DESKTOP_SCOPE_NONCE

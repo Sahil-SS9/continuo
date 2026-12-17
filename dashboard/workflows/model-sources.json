@@ -726,7 +726,10 @@
    "node_packages": [
     {
      "repo": "https://github.com/awknode/comfyui-vst-chain",
-     "commit": "d646fed9c58a979bffe89d066618b3be19474d40"
+     "commit": "d646fed9c58a979bffe89d066618b3be19474d40",
+     "classes": [
+      "VSTChain"
+     ]
     }
    ]
   },
@@ -761,6 +764,16 @@
     "diffusion_models/flux3_image_klein_sd_int8_convrot.safetensors",
     "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
     "vae/flux2-vae.safetensors"
+   ],
+   "node_packages": [
+    {
+     "repo": "https://github.com/Nekodificador/ComfyUI-NKD-Klein-Tools",
+     "commit": "a9cc507b097dcff8891a594c4eac2d54dd6ccc1a",
+     "classes": [
+      "NKDKleinPostsampling",
+      "NKDKleinPresampling"
+     ]
+    }
    ]
   },
   "flux3-klein-sd-create-v1": {
@@ -800,6 +813,16 @@
     "text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
     "vae/qwen_image_vae.safetensors",
     "loras/krea2/krea2_general_edit_v2.safetensors"
+   ],
+   "node_packages": [
+    {
+     "repo": "https://github.com/lbouaraba/comfyui-krea2edit",
+     "commit": "13ef60f20828949becada815d3cbc371eb5ccaab",
+     "classes": [
+      "Krea2EditGroundedEncode",
+      "Krea2EditModelPatch"
+     ]
+    }
    ]
   },
   "krea2-edit-kroma-v1": {
@@ -808,6 +831,16 @@
     "text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
     "vae/qwen_image_vae.safetensors",
     "loras/krea2/krea2_general_edit_v2.safetensors"
+   ],
+   "node_packages": [
+    {
+     "repo": "https://github.com/lbouaraba/comfyui-krea2edit",
+     "commit": "13ef60f20828949becada815d3cbc371eb5ccaab",
+     "classes": [
+      "Krea2EditGroundedEncode",
+      "Krea2EditModelPatch"
+     ]
+    }
    ]
   },
   "krea2-edit-turbo-v1": {
@@ -816,6 +849,16 @@
     "text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
     "vae/qwen_image_vae.safetensors",
     "loras/krea2/krea2_general_edit_v2.safetensors"
+   ],
+   "node_packages": [
+    {
+     "repo": "https://github.com/lbouaraba/comfyui-krea2edit",
+     "commit": "13ef60f20828949becada815d3cbc371eb5ccaab",
+     "classes": [
+      "Krea2EditGroundedEncode",
+      "Krea2EditModelPatch"
+     ]
+    }
    ]
   },
   "krea2-identity-edit-v2": {
@@ -824,6 +867,16 @@
     "text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
     "vae/qwen_image_vae.safetensors",
     "loras/krea2/krea2_identity_edit_v2.safetensors"
+   ],
+   "node_packages": [
+    {
+     "repo": "https://github.com/lbouaraba/comfyui-krea2edit",
+     "commit": "13ef60f20828949becada815d3cbc371eb5ccaab",
+     "classes": [
+      "Krea2EditGroundedEncode",
+      "Krea2EditModelPatch"
+     ]
+    }
    ]
   },
   "krea2-raw-t2i-create": {
@@ -850,7 +903,13 @@
    "node_packages": [
     {
      "repo": "https://github.com/chanon/comfyui-obvpm-timeline",
-     "commit": "03a4b83f46c39fa07f7a002c6d85fe00004a29f2"
+     "commit": "03a4b83f46c39fa07f7a002c6d85fe00004a29f2",
+     "classes": [
+      "H3LoadMCtx",
+      "H3MCtxApplyPins",
+      "H3MCtxPinSpec",
+      "H3TrimAndSaveVideoWithMCtx"
+     ]
     }
    ]
   },
@@ -864,7 +923,13 @@
    "node_packages": [
     {
      "repo": "https://github.com/chanon/comfyui-obvpm-timeline",
-     "commit": "03a4b83f46c39fa07f7a002c6d85fe00004a29f2"
+     "commit": "03a4b83f46c39fa07f7a002c6d85fe00004a29f2",
+     "classes": [
+      "H3LoadMCtx",
+      "H3MCtxApplyPins",
+      "H3MCtxPinSpec",
+      "H3TrimAndSaveVideoWithMCtx"
+     ]
     }
    ]
   },
@@ -878,11 +943,17 @@
    "node_packages": [
     {
      "repo": "https://github.com/chanon/comfyui-obvpm-timeline",
-     "commit": "03a4b83f46c39fa07f7a002c6d85fe00004a29f2"
+     "commit": "03a4b83f46c39fa07f7a002c6d85fe00004a29f2",
+     "classes": [
+      "H3LoadMCtx"
+     ]
     },
     {
      "repo": "https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler",
      "commit": "40316cf008b2fd8663263270669eb4da23f89d2c",
+     "classes": [
+      "MinimaxH3LatentUpscaler3D"
+     ],
      "note": "the local checkout equals this commit (git status: only __pycache__ untracked, no source change; read by w24-rest BCK-028); MIT, LICENSE added in this commit"
     }
    ]
@@ -899,21 +970,33 @@
    "node_packages": [
     {
      "repo": "https://github.com/chanon/comfyui-obvpm-timeline",
-     "commit": "03a4b83f46c39fa07f7a002c6d85fe00004a29f2"
+     "commit": "03a4b83f46c39fa07f7a002c6d85fe00004a29f2",
+     "classes": [
+      "H3LoadMCtx"
+     ]
     },
     {
      "repo": "https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler",
      "commit": "40316cf008b2fd8663263270669eb4da23f89d2c",
+     "classes": [
+      "MinimaxH3LatentUpscaler3D"
+     ],
      "note": "the local checkout equals this commit (git status: only __pycache__ untracked, no source change; read by w24-rest BCK-028); MIT, LICENSE added in this commit"
     },
     {
      "repo": "https://github.com/matlowai/ComfyUI-MAINodes",
      "commit": "f4868b4a08e8a504ce86db54a17961d399ffa2bc",
+     "classes": [
+      "H3V2VInit"
+     ],
      "note": "H3V2VInit (motion.py); the local checkout is clean at this commit"
     },
     {
      "repo": "https://github.com/PlagueKind/ComfyUI-PlagueKind-Nodes",
      "commit": "a6244f969c6743dec989e6e67087f93b41d490ae",
+     "classes": [
+      "H3AdaLNLoRAFix"
+     ],
      "note": "H3AdaLNLoRAFix (ComfyUI-H3-AdaLN-LoRA-Fix); the local folder has no git checkout of its own, its four files equal this commit (git blob ids)"
     }
    ]
@@ -929,7 +1012,10 @@
    "node_packages": [
     {
      "repo": "https://github.com/chanon/comfyui-obvpm-timeline",
-     "commit": "03a4b83f46c39fa07f7a002c6d85fe00004a29f2"
+     "commit": "03a4b83f46c39fa07f7a002c6d85fe00004a29f2",
+     "classes": [
+      "H3TrimAndSaveVideoWithMCtx"
+     ]
     }
    ]
   },
@@ -943,7 +1029,13 @@
    "node_packages": [
     {
      "repo": "https://github.com/chanon/comfyui-obvpm-timeline",
-     "commit": "03a4b83f46c39fa07f7a002c6d85fe00004a29f2"
+     "commit": "03a4b83f46c39fa07f7a002c6d85fe00004a29f2",
+     "classes": [
+      "H3LoadMCtx",
+      "H3MCtxApplyPins",
+      "H3MCtxPinSpec",
+      "H3TrimAndSaveVideoWithMCtx"
+     ]
     }
    ]
   },
@@ -959,7 +1051,10 @@
    "node_packages": [
     {
      "repo": "https://github.com/chanon/comfyui-obvpm-timeline",
-     "commit": "03a4b83f46c39fa07f7a002c6d85fe00004a29f2"
+     "commit": "03a4b83f46c39fa07f7a002c6d85fe00004a29f2",
+     "classes": [
+      "H3TrimAndSaveVideoWithMCtx"
+     ]
     }
    ]
   },
@@ -973,11 +1068,17 @@
    "node_packages": [
     {
      "repo": "https://github.com/chanon/comfyui-obvpm-timeline",
-     "commit": "03a4b83f46c39fa07f7a002c6d85fe00004a29f2"
+     "commit": "03a4b83f46c39fa07f7a002c6d85fe00004a29f2",
+     "classes": [
+      "H3TrimAndSaveVideoWithMCtx"
+     ]
     },
     {
      "repo": "https://github.com/kijai/ComfyUI-KJNodes",
-     "commit": "17195fcfa8a05f601b766a0f09c9733284f47416"
+     "commit": "17195fcfa8a05f601b766a0f09c9733284f47416",
+     "classes": [
+      "INTConstant"
+     ]
     },
     {
      "repo": null,
@@ -1003,7 +1104,10 @@
    "node_packages": [
     {
      "repo": "https://github.com/Saganaki22/ComfyUI-OmniVoice-TTS",
-     "commit": "3fe8e42a6d4a03628471aa1ba8506657e2e96dea"
+     "commit": "3fe8e42a6d4a03628471aa1ba8506657e2e96dea",
+     "classes": [
+      "OmniVoiceVoiceCloneTTS"
+     ]
     }
    ]
   },
@@ -1014,7 +1118,10 @@
    "node_packages": [
     {
      "repo": "https://github.com/Saganaki22/ComfyUI-OmniVoice-TTS",
-     "commit": "3fe8e42a6d4a03628471aa1ba8506657e2e96dea"
+     "commit": "3fe8e42a6d4a03628471aa1ba8506657e2e96dea",
+     "classes": [
+      "OmniVoiceVoiceDesignTTS"
+     ]
     }
    ]
   },

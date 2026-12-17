@@ -11,6 +11,51 @@ _IMAGE_MODEL_LOADERS = {"diffusion_model": ("UNETLoader", "unet_name"),
                         "vae": ("VAELoader", "vae_name")}
 _IMAGE_MODEL_FILES_TTL_SECONDS = 30.0
 _IMAGE_MODEL_FILES_CACHE: dict[str, Any] = {"until": 0.0, "lists": None}
+# The address every engine list kept in this process was read from: the model-file cache above, the LoRA cache
+# (loras_1.py) and the availability lists (model_availability). One mark for all three, so they change together.
+_IMAGE_ENGINE_LISTS_FROM: dict[str, Any] = {"origin": None}
+
+
+def _image_engine_lists_drop(origin: str | None) -> None:
+    """Every list kept from ``origin`` is dropped: both caches and the availability lists together, never the
+    availability lists alone (a cache would then answer for up to 30 s without recording them again, and its files would
+    count as missing). Lists kept from another address stay: they are another engine's."""
+    if _IMAGE_ENGINE_LISTS_FROM["origin"] == origin:
+        _IMAGE_MODEL_FILES_CACHE.update(until=0.0, lists=None)
+        _IMAGE_LORA_CACHE.update(until=0.0, names=None)
+        _image_model_availability().forget_live()
+
+
+def _image_engine_lists_from(origin: str | None) -> None:
+    """Before anything read from ``origin`` is kept or answered, every list kept from another address is dropped: both
+    caches and the availability lists together, once. ``None``: nothing is kept (the engine on this computer, whose
+    address is not asked for)."""
+    if _IMAGE_ENGINE_LISTS_FROM["origin"] != origin:
+        _image_engine_lists_drop(_IMAGE_ENGINE_LISTS_FROM["origin"])
+        _IMAGE_ENGINE_LISTS_FROM["origin"] = origin
+
+
+def _image_engine_lists_kept(origin: str) -> bool:
+    """True when lists just read from ``origin`` may be kept: the address did not change while they were read (an
+    answer of the old address that arrives after a switch is never kept for the new one)."""
+    try:
+        return _IMAGE_ENGINE_LISTS_FROM["origin"] == origin and _comfy_endpoint_module.comfy_origin() == origin
+    except ValueError:
+        return False
+
+
+def _image_engine_lists_local() -> None:
+    """The engine runs on this computer and is not asked (opening Image must not wait for a local port): lists kept
+    from another address are dropped without asking it, so the folders here answer at once."""
+    kept = _IMAGE_ENGINE_LISTS_FROM["origin"]
+    if kept is None:
+        return
+    try:
+        configured = _comfy_endpoint_module.configured_origin()
+    except ValueError:
+        configured = None
+    if (kept != configured) if configured else not _comfy_endpoint_module.is_loopback_host(urlparse(kept).hostname):
+        _image_engine_lists_from(None)
 
 
 class ImageModelFilesRequest(_ProjectRequest):
@@ -32,8 +77,11 @@ def _image_loader_options(body: Any, class_name: str, field: str) -> list[str]:
 
 
 async def _image_live_model_files(refresh: bool = False) -> dict[str, list[str]]:
-    """Loader options per role; raises the client's error when unreachable."""
+    """Loader options per role; raises the client's error when unreachable. Kept for the address they were read from
+    (``_image_engine_lists_from``)."""
     now = time.monotonic()
+    origin = _comfy_endpoint_module.comfy_origin()
+    _image_engine_lists_from(origin)
     cached = _IMAGE_MODEL_FILES_CACHE["lists"]
     if not refresh and cached is not None and now < _IMAGE_MODEL_FILES_CACHE["until"]:
         return cached
@@ -43,13 +91,31 @@ async def _image_live_model_files(refresh: bool = False) -> dict[str, list[str]]
         for role, (class_name, field) in _IMAGE_MODEL_LOADERS.items():
             lists[role] = _image_loader_options(await client.object_info(class_name), class_name, field)
     except Exception:
-        _image_model_availability().forget_live()  # w24-models: a restarted engine is read anew
+        # w24-models: an engine that does not answer is read anew (a restart); a failure of an address that is no
+        # longer in use leaves the lists of the one that is.
+        _image_engine_lists_drop(origin)
         raise
+    if not _image_engine_lists_kept(origin):
+        return lists
     _IMAGE_MODEL_FILES_CACHE.update(until=now + _IMAGE_MODEL_FILES_TTL_SECONDS, lists=lists)
     availability = _image_model_availability()
     availability.record_live({availability.folder_of(role): names for role, names in lists.items()},
                              ttl=_IMAGE_MODEL_FILES_TTL_SECONDS)
     return lists
+
+
+async def _image_engine_model_lists() -> None:
+    """Read the engine's model lists (kept briefly) before answering which files are installed: a ComfyUI on another
+    computer keeps its model folders there. An engine that does not answer leaves this computer's folders to answer.
+    An engine on this computer is not asked: its folders are here, and opening Image must not wait for a local port
+    that refuses or does not answer."""
+    if not _image_engine_elsewhere():
+        _image_engine_lists_local()
+        return
+    try:
+        await _image_live_model_files()
+    except Exception:  # noqa: BLE001 - engine not answering: the folders answer (the read dropped its own lists)
+        return
 
 
 def _image_model_availability() -> Any:
@@ -71,8 +137,8 @@ async def _image_model_missing(spec: Any) -> JSONResponse | None:
         for read in (_image_live_model_files, _image_live_loras):
             try:
                 await read(refresh)
-            except Exception:  # noqa: BLE001 - engine down: folders answer
-                _image_model_availability().forget_live()
+            except Exception:  # noqa: BLE001 - engine down: folders answer (the read dropped its own lists)
+                continue
         try:
             missing = await asyncio.to_thread(spec_module.missing_files, spec)
         except ValueError:

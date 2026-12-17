@@ -59,8 +59,11 @@ def _image_lora_library() -> Any:
 
 
 async def _image_live_loras(refresh: bool = False) -> list[str]:
-    """LoRA names the engine lists (``/`` separators); raises when unreachable."""
+    """LoRA names the engine lists (``/`` separators); raises when unreachable. Kept for the address they were read
+    from (``_image_engine_lists_from``, model_files_1.py)."""
     now = time.monotonic()
+    origin = _comfy_endpoint_module.comfy_origin()
+    _image_engine_lists_from(origin)
     cached = _IMAGE_LORA_CACHE["names"]
     if not refresh and cached is not None and now < _IMAGE_LORA_CACHE["until"]:
         return cached
@@ -71,13 +74,15 @@ async def _image_live_loras(refresh: bool = False) -> list[str]:
             body = await client.object_info(class_name)
         except Exception:
             if class_name == "LoraLoader":
-                _image_model_availability().forget_live()  # w24-models
+                _image_engine_lists_drop(origin)  # w24-models; only the lists of the address that failed
                 raise
             continue  # one loader class is enough
         for value in _image_loader_options(body, class_name, field):
             name = _lora_library_module.normalize_name(value)
             if name not in names:
                 names.append(name)
+    if not _image_engine_lists_kept(origin):
+        return names
     _IMAGE_LORA_CACHE.update(until=now + _IMAGE_LORA_TTL_SECONDS, names=names)
     _image_model_availability().record_live({"loras": names}, ttl=_IMAGE_LORA_TTL_SECONDS)  # w24-models
     return names
@@ -105,10 +110,24 @@ def _image_lora_path(root: Path, name: str) -> Path | None:
     return path
 
 
-def _image_lora_row(library: Any, root: Path, name: str, catalog: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+def _image_engine_elsewhere() -> bool:
+    """The configured ComfyUI address names another computer: the LoRA files it lists are in its folders, not here.
+    An engine on this computer keeps its rule: a listed name without a file here is not offered."""
+    from urllib.parse import urlsplit
+    try:
+        configured = _comfy_endpoint_module.configured_origin()
+    except ValueError:
+        return False
+    return configured is not None and not _comfy_endpoint_module.is_loopback_host(urlsplit(configured).hostname)
+
+
+def _image_lora_row(library: Any, root: Path, name: str, catalog: dict[str, dict[str, Any]],
+                    listed: bool = False) -> dict[str, Any] | None:
+    """``listed``: the engine lists the name and runs on another computer (``_image_engine_elsewhere``), which keeps the
+    file: it is installed, and only the details read from the file itself (preview, header, Civitai) are missing here."""
     path = _image_lora_path(root, name)
     known = catalog.get(name)
-    if path is None and known is None:
+    if path is None and known is None and not listed:
         return None
     local = library.local(path) if path is not None else {"triggers": [], "base_model": "", "has_preview": False}
     record = library.civitai_cached(path) if path is not None else None
@@ -116,7 +135,7 @@ def _image_lora_row(library: Any, root: Path, name: str, catalog: dict[str, dict
     if not triggers and known and known.get("text"):
         triggers = _lora_library_module._words(str(known["text"]))
     row: dict[str, Any] = {
-        "name": name, "installed": path is not None, "known": known is not None,
+        "name": name, "installed": path is not None or listed, "known": known is not None,
         "label": str((known or {}).get("label") or (record or {}).get("model_name") or local.get("model_name") or Path(name).stem)[:120],
         "base_model": str((record or {}).get("base_model") or local.get("base_model") or "")[:80],
         "triggers": triggers[:24], "has_preview": bool(local.get("has_preview")) or bool((record or {}).get("examples")),
@@ -138,7 +157,9 @@ def _image_lora_rows(names: list[str] | None) -> list[dict[str, Any]]:
     root = _image_lora_root()
     catalog = _image_lora_catalog()
     ordered = list(dict.fromkeys([*(names or []), *catalog]))
-    rows = [row for name in ordered if (row := _image_lora_row(library, root, name, catalog)) is not None]
+    # Only names this computer would open (lora-info refuses the others as lora_unknown): no drive, no traversal.
+    listed = {name for name in names or () if _lora_library_module.name_ok(name)} if _image_engine_elsewhere() else set()
+    rows = [row for name in ordered if (row := _image_lora_row(library, root, name, catalog, name in listed)) is not None]
     return sorted(rows, key=lambda row: (not row["known"], row["label"].lower()))
 
 
@@ -191,7 +212,20 @@ async def image_producer_lora_info(request: ImageLoraInfoRequest) -> Any:
     root = _image_lora_root()
     path = _image_lora_path(root, name)
     if path is None:
-        return _edit_error(404, "lora_not_installed", "This LoRA file is not installed")
+        try:
+            listed = _image_engine_elsewhere() and name in await _image_live_loras()
+        except Exception:  # noqa: BLE001 - engine not answering: only a file here counts
+            listed = False
+        if not listed:
+            return _edit_error(404, "lora_not_installed", "This LoRA file is not installed")
+        # On the engine's computer only: its row without the details read from the file (Civitai is asked by the
+        # file's checksum, which needs the file here).
+        row = _image_lora_row(library, root, name, _image_lora_catalog(), True) or {"name": name}
+        body = {**row, "thumb": None, "examples": [], "description": "", "model_name": "", "version_name": "",
+                "tags": [], "sources": [], "link": None, "fetched_at": None, "schema": "studio.image-lora-info/1"}
+        if request.fetch:
+            body["fetch_error"] = {"code": "lora_not_local", "message": "Not on this computer"}
+        return body
     error = None
     if request.fetch:
         try:

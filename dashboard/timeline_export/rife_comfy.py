@@ -53,8 +53,8 @@ def _get(path: str, timeout: float = 30) -> Any:
     return json.loads(body) if body[:1] in (b"{", b"[") else body
 
 
-def _post(path: str, payload: dict[str, Any], timeout: float = 30) -> Any:
-    request = urllib.request.Request(_endpoint.comfy_origin() + path, data=json.dumps(payload).encode("utf-8"),
+def _post(path: str, payload: dict[str, Any], timeout: float = 30, origin: str | None = None) -> Any:
+    request = urllib.request.Request((origin or _endpoint.comfy_origin()) + path, data=json.dumps(payload).encode("utf-8"),
                                      headers={"Content-Type": "application/json"}, method="POST")
     with _endpoint._opener.open(request, timeout=timeout) as response:  # noqa: S310 - no redirect
         body = response.read()
@@ -107,9 +107,10 @@ def interpolate(ffmpeg: Path, src: Path, size: tuple[int, int], frames: int, mul
                     "-i", str(src), "-start_number", "0", str(pngs / "f%06d.png")], check=True, timeout=1800,
                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), env=child_env())
     _get("/queue", timeout=10)  # read the queue first; the prompt waits behind the artist's
-    prompt = workflow(pngs, frames, mult, "film-suite-rife")
+    origin = _endpoint.comfy_origin()  # one address: the separator is the one of the engine the prompt goes to
+    prompt = _endpoint.engine_graph(workflow(pngs, frames, mult, "film-suite-rife"), origin)  # model files: the engine's separator
     try:
-        answer = _post("/prompt", {"prompt": prompt, "client_id": "film-suite-" + uuid.uuid4().hex[:12]})
+        answer = _post("/prompt", {"prompt": prompt, "client_id": "film-suite-" + uuid.uuid4().hex[:12]}, origin=origin)
     finally:
         _idle.note_engine_use()
     prompt_id = (answer or {}).get("prompt_id")
