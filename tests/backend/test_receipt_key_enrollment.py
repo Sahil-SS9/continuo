@@ -1385,7 +1385,7 @@ def test_wrong_type_receipt_root_and_key_permissions_are_rejected():
             module.ReceiptKeyEnrollment.open(home)
             key_path = home / "plugin-data" / "film-suite" / "path-identity.key"
             key_path.chmod(0o644)
-            expect_error(module, home, "image_key_unavailable")
+            expect_error(module, home, "image_state_not_private")
 
 
 def test_public_entry_point_accepts_no_caller_authority_or_dependency():

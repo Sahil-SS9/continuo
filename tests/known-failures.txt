@@ -3,7 +3,6 @@
 #   <pytest node id> | <cause, one sentence; optional [linux] / [windows] / [macos] prefix> | fix or delete
 # Never add a line to make your own change green. Remove the line in the change that fixes the test.
 
-tests/backend/test_receipt_key_enrollment.py::test_wrong_type_receipt_root_and_key_permissions_are_rejected | [linux,macos] A key file with mode 0644 is refused as image_state_not_private, the test expects image_key_unavailable; which code is right is undecided. | fix or delete
 tests/backend/test_project_store.py::ProjectPathTests::test_profile_key_project_flush_error_rolls_back_and_flushes_parent | [linux,macos] On POSIX the profile key rollback flushes the parent folder three times instead of two. | fix or delete
 tests/backend/test_film_binding_store.py::FilmBindingStoreTests::test_stage_identity_loss_preserves_same_byte_foreign_replacement | [linux] A stage replaced by a same-byte foreign file is answered state-object-unavailable on POSIX instead of uncertain-cleanup. | fix or delete
 tests/backend/test_project_store.py::ProjectWriteTests::test_create_temp_pin_failures_clean_every_owned_temp | [linux,macos] On POSIX a failed second temp pin leaves the new project's empty state folder behind (subtest failure_number=2; the first passes). | fix or delete
