@@ -17,6 +17,7 @@ import os
 import random
 import re
 import shlex
+import socket
 import stat
 import subprocess
 import sys
@@ -170,6 +171,67 @@ class ModelHelperServeTests(HelperCase):
         with self.assertRaises(SystemExit) as caught:
             self.serve(models=empty)
         self.assertIn("holds none of ComfyUI's model folders", str(caught.exception))
+
+    def test_a_port_it_cannot_listen_on_is_named_in_one_sentence_with_the_option_for_another(self) -> None:
+        run = lambda port: subprocess.run([sys.executable, str(HELPER_PATH), "serve", "--models", str(self.models), "--state",  # noqa: E731
+                                           str(self.state), "--port", str(port)], capture_output=True, text=True, timeout=60)
+        with socket.create_server(("127.0.0.1", 0)) as other:  # another program has it
+            taken = other.getsockname()[1]
+            for port, why in ((taken, "is taken"), (70000, "cannot be used (bind(): port must be 0-65535.)")):
+                with self.subTest(port=port):
+                    ended = run(port)
+                    self.assertEqual((ended.returncode, ended.stdout), (1, ""))
+                    self.assertEqual(ended.stderr, f"Port {port} of 127.0.0.1 {why}; name another one with --port\n")
+        for fault in (errno.EACCES, errno.EADDRNOTAVAIL):  # no right to it, or no such address: whatever else the system says
+            with self.subTest(errno.errorcode[fault]), mock.patch("http.server.HTTPServer.server_bind", side_effect=OSError(fault, "Said so")):
+                with self.assertRaises(SystemExit) as caught:
+                    self.serve()
+                self.assertEqual(str(caught.exception), "Port 0 of 127.0.0.1 cannot be used (Said so); name another one with --port")
+        self.serve()  # each of them left the state folder's lock free
+
+    def test_a_path_or_name_the_outputs_encoding_does_not_have_is_shown_by_its_code_and_ends_nothing(self) -> None:
+        # The output in a file has the code page on Windows, and a print of another character raises there. On Linux a name
+        # that is no UTF-8 does the same. The commands run as the person runs them, one after the other on one state folder.
+        cases = [("cp1252", "\u0141ukasz", b"\\u0141ukasz")]
+        if sys.platform == "linux":
+            cases.append(("utf-8", os.fsdecode(b"name-\xff"), b"name-\\udcff"))
+        for encoding, name, shown in cases:
+            with self.subTest(encoding):
+                folder = self.tmp / name
+                models, state, log = folder / "models", folder / "state", folder / "serve.log"
+                part = self.fetch.part_path(models / LORA)
+                part.parent.mkdir(parents=True)
+                part.write_bytes(b"x" * 1000)
+                key = self.H.pair(state, "workstation", self.fetch, say=self.console.append)
+                command, env = [sys.executable, str(HELPER_PATH)], {**os.environ, "PYTHONIOENCODING": encoding}
+                with open(log, "wb") as out:
+                    process = subprocess.Popen([*command, "serve", "--models", str(models), "--state", str(state), "--port", "0"],
+                                               stdout=out, stderr=subprocess.STDOUT, env=env)
+                try:
+                    self.wait_until(lambda: re.search(rb"Ctrl\+C ends it|Error", log.read_bytes()))
+                    self.assertNotIn(b"Error", log.read_bytes())
+                    self.port = int(re.search(rb"listens  127\.0\.0\.1:([0-9]+)", log.read_bytes())[1])
+                    self.client(key=key)
+                    self.wait_until(lambda: b"workstation POST /v1/session - 200" in log.read_bytes())
+                finally:
+                    process.kill()
+                    process.wait(20)
+                self.assertRegex(log.read_bytes(), rb"models   .*" + re.escape(shown))
+                self.assertRegex(log.read_bytes(), rb"workstation is bound to engine .*" + re.escape(shown))
+                for args, code, said in ((["clients", "--state", str(state)], 0, b"bound to engine"),
+                                         (["parts", "--models", str(models)], 0, b"1 000 of "),
+                                         (["revoke", name, "--state", str(state)], 1, b"No pairing is named " + shown),
+                                         (["serve", "--models", str(folder), "--state", str(state)], 1, b"holds none of ComfyUI's model folders")):
+                    with self.subTest(args[0]):
+                        ended = subprocess.run([*command, *args], capture_output=True, env=env, timeout=60)
+                        printed = ended.stdout + ended.stderr
+                        self.assertEqual(ended.returncode, code, printed)
+                        self.assertIn(shown, printed)
+                        self.assertIn(said, printed)
+                        self.assertNotIn(b"Traceback", printed)
+        for output in (None, io.StringIO()):  # pythonw has no output, and one that a caller put there may have no encoding
+            with self.subTest(output=output), mock.patch.object(sys, "stdout", output):
+                self.assertEqual(self.H.main(["clients", "--state", str(self.state)]), 0)
 
     def test_parts_lists_the_parts_with_their_size_and_removes_nothing(self) -> None:
         part = self.fetch.part_path(self.dest(TEXT))

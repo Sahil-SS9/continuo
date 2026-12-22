@@ -18,8 +18,8 @@ python tools/model-helper/continuo_model_helper.py serve --models /home/artist/C
 ```
 
 - `--models` is ComfyUI's models folder. The helper does not start when it holds none of ComfyUI's model folders.
-- `--port` is the port on 127.0.0.1 (default 8190). The helper listens on 127.0.0.1 only; there is no option for another
-  address.
+- `--port` is the port on 127.0.0.1 (default 8190). When another program has it, `serve` says so and does not start. The
+  helper listens on 127.0.0.1 only; there is no option for another address.
 - `--max-bytes` is the most this run writes (default `100GB`, 100 000 000 000 bytes). Every byte written to a part
   counts, a retry and a restart from zero too. A start books the whole file and is refused with `limit` when the booking
   does not fit. The count starts at zero with each run.
@@ -40,7 +40,9 @@ At start the console shows the helper id, the models folder, the address, the so
 offered (pinned, not gated, `.safetensors`), the limit and the paired clients. Then it prints one line for each call it
 reads whole: time, client, call, file key and answer code. It never prints a key, a session key, a signature or a request
 body. The console is written by a thread of its own, so a paused console (text selected in a Windows console) holds no
-request or transfer; while it is paused, at most 10 000 lines wait and later ones are dropped.
+request or transfer; while it is paused, at most 10 000 lines wait and later ones are dropped. With the output in a file,
+a character that its encoding does not have is written as its code: on Windows with a Western code page, `Ł` in a path
+is `\u0141`.
 
 ## Pairing
 
