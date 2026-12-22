@@ -1120,6 +1120,49 @@ class ModelDownloadTests(unittest.TestCase):
         self.assertEqual((row["can"], row.get("into")), (True, str(root / "diffusion_models")), row)
 
 
+FILE_NAME_CASES = json.loads((Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "model-file-names.json")
+                             .read_text(encoding="utf-8"))["cases"]
+
+
+class ModelFileNameTests(unittest.TestCase):
+    """The shared file name cases (tests/fixtures/model-file-names.json) against the rule of the local download
+    (_dl_plain). checks/model-sources.cjs runs the same cases in its vector mode (tests/backend/test_model_sources.py)."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.api = load_repository_plugin_api()
+
+    def test_each_shared_file_name_case_gets_its_answer_and_its_names_from_the_download(self) -> None:
+        self.assertGreaterEqual(len(FILE_NAME_CASES), 30)
+        for case in FILE_NAME_CASES:
+            with self.subTest(case["case"]):
+                try:
+                    folder, parts = self.api._dl_plain({"folder": case["folder"], "name": case["name"]})
+                except ValueError:
+                    self.assertFalse(case["plain"])
+                    continue
+                self.assertTrue(case["plain"])
+                self.assertEqual([folder, *parts], case["dest"])
+                dest = Path(folder, *parts)
+                self.assertEqual((self.api._dl_fetch.part_path(dest).name, self.api._dl_fetch.lock_path(dest).name),
+                                 (case["part"], case["lock"]))
+
+    def test_the_model_helper_offers_by_name_exactly_the_plain_safetensors_files_of_the_source_list(self) -> None:
+        # tools/model-helper/continuo_model_helper.py keeps its own copy of the rule (it is one stdlib file): for every
+        # entry of workflows/model-sources.json its answer is _dl_plain's and a .safetensors suffix.
+        from tests.backend.model_helper_harness import load_helper
+        helper = load_helper()
+        for key, entry in REAL_SOURCES["models"].items():
+            with self.subTest(key):
+                try:
+                    self.api._dl_plain(entry)
+                    plain = True
+                except ValueError:
+                    plain = False
+                offered = plain and Path(entry["name"]).suffix.lower() == ".safetensors"
+                self.assertEqual(helper.name_refusal(entry["folder"], entry["name"]) is None, offered)
+
+
 def load_model_fetch():
     """generation/model_fetch.py on its own (stdlib only), as the route loads it: no plugin, no Hermes checkout."""
     import importlib.util
@@ -2078,6 +2121,55 @@ class ModelFetchTests(unittest.TestCase):
                 self.assertTrue(self.fetch_into(changed))
                 self.assertEqual(self.hub.requests[-1]["range"], None)
                 self.assertEqual(changed.read_bytes(), self.data)
+
+    def test_each_block_is_counted_just_before_it_is_written_and_a_restart_from_zero_counts_again(self) -> None:
+        # wrote() gets the length of each block before the block reaches the part: a part from before that is read back
+        # counts nothing, the rest after a Range counts once, a part started over from zero after a 200 to a Range counts
+        # whole, and a block whose writing fails still counts.
+        for name, kept, ignore_range, counted_bytes in (("from zero", 0, False, 200_000), ("resumed", 65536, False, 200_000 - 65536),
+                                                        ("started over", 150_000, True, 200_000)):
+            with self.subTest(name):
+                dest = self.dir / name.replace(" ", "-") / "f.safetensors"
+                dest.parent.mkdir()
+                part = self.fetch.part_path(dest)
+                if kept:
+                    part.write_bytes(self.data[:kept])
+                self.hub.ignore_range = ignore_range
+                counted: list = []
+                before: list = []
+
+                def wrote(count: int, part=part, counted=counted, before=before) -> None:
+                    before.append(part.stat().st_size)
+                    counted.append(count)
+
+                self.assertTrue(self.fetch_into(dest, wrote=wrote))
+                self.assertEqual(sum(counted), counted_bytes)
+                self.assertTrue(all(0 < count <= self.fetch.CHUNK_BYTES for count in counted), counted)
+                start = 0 if ignore_range else kept
+                self.assertEqual(before, [start + sum(counted[:i]) for i in range(len(counted))])  # not written yet
+                self.assertEqual(dest.read_bytes(), self.data)
+        self.hub.ignore_range = False
+        dest = self.dir / "full" / "f.safetensors"
+        real_open = open
+        writes: list = []
+
+        class Full(io.FileIO):
+            def write(self, block) -> int:  # the second block fails as it is written
+                writes.append(len(block))
+                if len(writes) == 2:
+                    raise OSError(errno.ENOSPC, "No space left on device")
+                return super().write(block)
+
+        def opened(file, mode="r", *args, **kwargs):
+            if isinstance(file, int) and mode == "wb":
+                return Full(file, "wb", closefd=False)
+            return real_open(file, mode, *args, **kwargs)
+
+        counted = []
+        with mock.patch.object(self.fetch, "open", opened, create=True), self.assertRaises(self.fetch.FetchError) as caught:
+            self.fetch_into(dest, wrote=counted.append)
+        self.assertEqual(caught.exception.code, "disk_full", caught.exception.text)
+        self.assertEqual(counted, writes)
 
     def test_without_hard_links_a_second_download_of_one_file_is_refused_and_then_finds_it_in_place(self) -> None:
         # Two downloads of one file at once on a file system without hard links: the second is refused while the first

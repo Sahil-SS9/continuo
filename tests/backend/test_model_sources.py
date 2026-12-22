@@ -4,6 +4,7 @@ checks/model-sources.cjs holds every workflow's named models to a sourced entry.
 from __future__ import annotations
 
 import asyncio
+import copy
 import hashlib
 import importlib.util
 import json
@@ -131,6 +132,28 @@ class ModelSourcesCheckTests(unittest.TestCase):
         self.assertEqual(out.returncode, 1, out.stdout)
         failed = {line.split(":")[1].strip().split(" ")[1] for line in out.stdout.splitlines() if line.startswith("FAIL: model ")}
         self.assertEqual(failed, set(f"bad{i}" for i in range(len(bad))), out.stdout)
+
+    def test_the_shared_file_name_cases_get_the_answer_of_the_download_in_vector_mode(self) -> None:
+        # tests/fixtures/model-file-names.json: "plain" is the answer of the download's _dl_plain
+        # (tests/backend/test_model_download.py runs the same cases there). A case whose answer is turned around fails,
+        # so the mode compares and does not only read the file.
+        node = node_executable()
+        check = str(repository_root() / "checks" / "model-sources.cjs")
+        cases = repository_root() / "tests" / "fixtures" / "model-file-names.json"
+        doc = json.loads(cases.read_text(encoding="utf-8"))
+        out = subprocess.run([node, check, "--vectors", str(cases)], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stdout[-3000:] + out.stderr[-1000:])
+        self.assertIn(f"{len(doc['cases'])} cases; all passed", out.stdout)
+        for flipped in (next(i for i, c in enumerate(doc["cases"]) if c["plain"]), next(i for i, c in enumerate(doc["cases"]) if not c["plain"])):
+            with self.subTest(case=doc["cases"][flipped]["case"]), tempfile.TemporaryDirectory() as tmp:
+                wrong = copy.deepcopy(doc)
+                wrong["cases"][flipped]["plain"] = not wrong["cases"][flipped]["plain"]
+                (Path(tmp) / "cases.json").write_text(json.dumps(wrong), encoding="utf-8")
+                out = subprocess.run([node, check, "--vectors", str(Path(tmp) / "cases.json")], capture_output=True, text=True)
+                self.assertEqual(out.returncode, 1, out.stdout)
+                fails = [line for line in out.stdout.splitlines() if line.startswith("FAIL: ")]
+                self.assertEqual(len(fails), 1, out.stdout)
+                self.assertIn(json.dumps(doc["cases"][flipped]["case"]), fails[0])
 
     def test_real_sources_file_pins_urls_and_never_main(self) -> None:
         sources = json.loads((repository_root() / "workflows" / "model-sources.json").read_text(encoding="utf-8"))

@@ -535,14 +535,16 @@ def _subfolders(base: Path, folder: Path) -> None:
 
 def fetch(url: str, dest: Path, size: int, sha256: str, *, base: Path, stop: threading.Event | None = None,
           progress: Callable[[int], None] | None = None, checking: Callable[[int], None] | None = None,
-          open_url: Callable | None = None) -> bool:
+          open_url: Callable | None = None, wrote: Callable[[int], None] | None = None) -> bool:
     """Download ``url`` to ``dest``: resumed from its part, checked by size and sha256, put in place without replacing.
 
     ``base`` is the folder ComfyUI reads this kind of file from; it must be there, and only the subfolders between it
     and ``dest`` are created. ``progress`` gets the bytes of the part, ``checking`` the bytes read back for the sha256 so
-    far (a kept part before the request, the whole file before it gets its final name). Returns False when the file is in
-    place but a file under its part's name stayed beside it. Raises FetchError
-    with the fact, or Stopped. ``open_url`` replaces the network opener (tests).
+    far (a kept part before the request, the whole file before it gets its final name). ``wrote`` gets the length of each
+    block just before it is written to the part, so a block whose writing fails counts too and a part started over from
+    zero counts again; reading a part back counts nothing. Returns False when the file is in place but a file under its
+    part's name stayed beside it. Raises FetchError with the fact, or Stopped. ``open_url`` replaces the network opener
+    (tests).
     """
     if not pinned(url):
         raise FetchError("no_source", "No pinned download address is on record for this file")
@@ -559,7 +561,7 @@ def fetch(url: str, dest: Path, size: int, sha256: str, *, base: Path, stop: thr
             exc.part_kept = part_path(dest).is_file()
         raise
     try:
-        return _fetch_claimed(url, dest, size, sha256, stop, progress, checking, open_url)
+        return _fetch_claimed(url, dest, size, sha256, stop, progress, checking, open_url, wrote)
     finally:
         _release(claim, lock_path(dest))
 
@@ -598,20 +600,22 @@ def _read_held(fd: int, digest, stop: threading.Event | None, checking: Callable
 
 
 def _fetch_claimed(url: str, dest: Path, size: int, sha256: str, stop: threading.Event | None,
-                   progress: Callable[[int], None] | None, checking: Callable[[int], None] | None, open_url: Callable | None) -> bool:
+                   progress: Callable[[int], None] | None, checking: Callable[[int], None] | None, open_url: Callable | None,
+                   wrote: Callable[[int], None] | None = None) -> bool:
     """fetch() while it holds the destination's claim. The part is held open as a file of the download's own from its
     first byte read or written to the end: read, written, measured and hashed through that handle, never through its name
     again; the handle is closed whatever happens."""
     held = _Held()
     try:
-        return _fetch_held(held, url, dest, size, sha256, stop, progress, checking, open_url)
+        return _fetch_held(held, url, dest, size, sha256, stop, progress, checking, open_url, wrote)
     finally:
         if held.fd is not None:
             os.close(held.fd)
 
 
 def _fetch_held(held: _Held, url: str, dest: Path, size: int, sha256: str, stop: threading.Event | None,
-                progress: Callable[[int], None] | None, checking: Callable[[int], None] | None, open_url: Callable | None) -> bool:
+                progress: Callable[[int], None] | None, checking: Callable[[int], None] | None, open_url: Callable | None,
+                wrote: Callable[[int], None] | None = None) -> bool:
     """_fetch_claimed() with the part's handle in ``held``."""
     part = part_path(dest)
     if dest.exists():
@@ -708,6 +712,8 @@ def _fetch_held(held: _Held, url: str, dest: Path, size: int, sha256: str, stop:
                             break
                         if have + len(block) > size:
                             raise FetchError("size", f"Hugging Face sent more than the {size} bytes on record")
+                        if wrote:
+                            wrote(len(block))
                         out.write(block)
                         digest.update(block)
                         have += len(block)

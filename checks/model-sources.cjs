@@ -11,6 +11,9 @@
 // "._+-" (no "..", no trailing dot or space, no device name such as CON or NUL), and a file with a url ends in one of
 // the catalog's model suffixes (MODEL_SUFFIXES).
 // Usage: node checks/model-sources.cjs [repo-root | plugin.js]
+//        node checks/model-sources.cjs --vectors tests/fixtures/model-file-names.json
+// The second form applies the folder, name and suffix checks together to each case of the shared file name cases and
+// requires the answer the file records as "plain" (the answer of _dl_plain), so the two copies of the rule cannot drift.
 'use strict'
 const fs = require('fs')
 const path = require('path')
@@ -36,6 +39,19 @@ const plainName = name => {
   return parts.length <= 3 && parts.every(part => SEGMENT.test(part) && !part.endsWith('.') && !DEVICE.test(part.split('.')[0]))
 }
 const base = name => String(name).replace(/\\/g, '/')
+const suffixed = name => SUFFIXES.has(path.extname(String(name)).toLowerCase())
+
+if (process.argv[2] === '--vectors') {
+  const cases = JSON.parse(fs.readFileSync(path.resolve(process.argv[3] || ''), 'utf8')).cases || []
+  for (const c of cases) {
+    const plain = FOLDERS.has(c.folder) && typeof c.name === 'string' && plainName(c.name) && suffixed(c.name)
+    if (plain !== c.plain) fail(`case ${JSON.stringify(c.case)}: ${JSON.stringify(c.folder)}, ${JSON.stringify(c.name)} is ${plain ? '' : 'not '}a plain model file here; the case says ${c.plain}`)
+  }
+  if (!cases.length) fail('no cases')
+  for (const f of fails) console.log('FAIL: ' + f)
+  console.log(`model-sources vectors: ${cases.length} cases; ${fails.length ? 'FAILED' : 'all passed'}`)
+  process.exit(fails.length ? 1 : 0)
+}
 
 function namedModels(dir) {
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'))
@@ -72,7 +88,7 @@ for (const [key, e] of Object.entries(models)) {
   for (const k of ['name', 'folder']) if (typeof e[k] !== 'string' || !e[k]) fail(`${where}: ${k} missing`)
   if (!FOLDERS.has(e.folder)) fail(`${where}: folder ${JSON.stringify(e.folder)} is not a model folder kind (${[...FOLDERS].join(', ')})`)
   if (!plainName(e.name)) fail(`${where}: name ${JSON.stringify(e.name)} is not a plain file in its folder (1 to 3 parts of letters, digits and ._+-, no trailing dot, no device name)`)
-  if (e.url && !SUFFIXES.has(path.extname(String(e.name)).toLowerCase())) fail(`${where}: a file with a url ends in a model suffix (${[...SUFFIXES].join(', ')})`)
+  if (e.url && !suffixed(e.name)) fail(`${where}: a file with a url ends in a model suffix (${[...SUFFIXES].join(', ')})`)
   if (e.url === null || e.url === undefined) { if (typeof e.reason !== 'string' || e.reason.length < 12) fail(`${where}: no url and no reason`) }
   else {
     if (!URL_OK.test(e.url)) fail(`${where}: url is not pinned (resolve/<commit sha> or a GitHub release): ${e.url}`)
