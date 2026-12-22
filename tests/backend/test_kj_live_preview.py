@@ -145,6 +145,36 @@ class EarlyPreviewTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNotNone(hub.history("b"))
                 self.assertIsNotNone(hub.history("c"))
 
+    async def test_replacing_the_socket_cannot_replay_its_predecessors_buffer(self):
+        mod = base._module()
+        closing, closed = asyncio.Event(), asyncio.Event()
+
+        class SlowClose(_ScriptSocket):
+            async def __aexit__(self, *exc):
+                closing.set()
+                await closed.wait()
+
+        old = SlowClose([_event("execution_start", "old-prompt"), kj_init(1)])
+        new = _ScriptSocket([_event("execution_start", "new-prompt"), kj_init(2)])
+        query = f"/ws?clientId={mod.PREVIEW_CLIENT_ID}"
+        hub = mod.PreviewHub("ws://first" + query, connect=lambda url: old if "first" in url else new)
+        self.addAsyncCleanup(hub.stop)
+        hub.ensure_started()
+        previous_reader = hub._task
+        try:
+            await asyncio.wait_for(old.delivered.wait(), 2)
+            hub._url = "ws://second" + query
+            hub.ensure_started()
+            await asyncio.wait_for(closing.wait(), 2)
+            await asyncio.wait_for(new.delivered.wait(), 2)
+            hub.watch("old-prompt")
+            self.assertIsNone(hub.history("old-prompt"))
+        finally:
+            closed.set()
+            await asyncio.gather(previous_reader, return_exceptions=True)
+        hub.watch("new-prompt")
+        self.assertEqual(hub.history("new-prompt")["sigmas"], [1, .5, 0])
+
     async def test_idle_early_buffer_expires_and_disconnected_buffer_is_discarded(self):
         for disconnect in (False, True):
             with self.subTest(disconnect=disconnect):

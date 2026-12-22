@@ -259,11 +259,14 @@ class PreviewHub:
             if self._opened_url is None or self._opened_url == current:
                 return
             task.cancel()
+        self._reset_socket_state()
         self.connected = False
         self._task = loop.create_task(self._run(), name="filmsuite-comfyui-preview")
 
     async def stop(self) -> None:
         task, self._task = self._task, None
+        self._reset_socket_state()
+        self.connected = False
         if task is not None and not task.done():
             task.cancel()
             try:
@@ -282,6 +285,7 @@ class PreviewHub:
                        ping_interval=20, ping_timeout=20, compression=None)
 
     async def _run(self) -> None:
+        reader = asyncio.current_task()
         attempt = 0
         while True:
             try:
@@ -302,25 +306,32 @@ class PreviewHub:
                     await socket.send(json.dumps({"type": "feature_flags",
                                                   "data": {"supports_preview_metadata": True}}))
                     async for message in socket:
+                        if self._task is not reader:
+                            return
                         self.handle(message, _own_socket=own_socket)
             except asyncio.CancelledError:
-                self.connected = False
                 raise
             except Exception:  # noqa: BLE001 - ComfyUI off or dropped: retry later
                 pass
             finally:
-                self._current = None
-                self._early.clear()
-                self._early_bytes = 0
-                if self._early_timer is not None:
-                    self._early_timer.cancel()
-                    self._early_timer = None
-            self.connected = False
+                if self._task is reader:
+                    self._reset_socket_state()
+                    self.connected = False
+            if self._task is not reader:
+                return
             delay = self._backoff[min(attempt, len(self._backoff) - 1)]
             attempt += 1
             await asyncio.sleep(delay)
 
     # -- bookkeeping -------------------------------------------------------
+    def _reset_socket_state(self) -> None:
+        self._current = None
+        self._early.clear()
+        self._early_bytes = 0
+        if self._early_timer is not None:
+            self._early_timer.cancel()
+            self._early_timer = None
+
     def watch(self, prompt_id: str, *, pass_steps: int | None = None) -> None:
         if type(prompt_id) is not str or not 1 <= len(prompt_id) <= 256:
             return
