@@ -253,7 +253,7 @@ def earlier_create_pins() -> frozenset[tuple[str, str]]:
 
 
 def normalize_sampling(sampling: Any, steps: int) -> dict[str, Any]:
-    from .sampling_controls import normalize_passes, normalize_sigmas
+    from .sampling_controls import IMAGE_CURVE_DECIMALS, normalize_passes, normalize_sigmas
 
     _strict_int(steps, "sampling-steps", 1, 100)
     if type(sampling) is not dict or not sampling or set(sampling) - {"passes", "sigmas"}:
@@ -261,7 +261,7 @@ def normalize_sampling(sampling: Any, steps: int) -> dict[str, Any]:
     try:
         return {"schema": IMAGE_SAMPLING_SCHEMA,
                 **({"passes": normalize_passes(sampling["passes"], steps)} if "passes" in sampling else {}),
-                **({"sigmas": normalize_sigmas(sampling["sigmas"], steps)} if "sigmas" in sampling else {})}
+                **({"sigmas": normalize_sigmas(sampling["sigmas"], steps, decimals=IMAGE_CURVE_DECIMALS)} if "sigmas" in sampling else {})}
     except ValueError as exc:
         raise ContractError(str(exc)) from exc
 

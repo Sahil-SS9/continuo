@@ -15,6 +15,8 @@ REGULAR = ("anima-turbo-create-v1", "flux3-klein-sd-create-v1", "moss-image-sft-
 PASSES = [{"steps": 3, "sampler": "er_sde", "noise": True, "s_noise": .75},
           {"steps": 3, "sampler": "lcm", "noise": False, "s_noise": .95, "s_noise_end": .9}]
 CURVE = [1, .9, .7, .5, .3, .1, 0]
+MEASURED = [1.0, .9404710531234741, .8633382320404053, .7595109343528748, .6123385429382324, .38717612624168396, 0.0]
+DRAWN = [1.0, .940471053, .863338232, .759510934, .612338543, .387176126, 0.0]
 
 
 def by_class(graph, name):
@@ -24,6 +26,32 @@ def by_class(graph, name):
 def one(graph, name):
     (row,) = by_class(graph, name).items()
     return row
+
+
+@pytest.mark.parametrize("values,stored,text", [
+    (MEASURED, DRAWN, "1.000000000, 0.940471053, 0.863338232, 0.759510934, 0.612338543, 0.387176126, 0.000000000"),
+    (CURVE, CURVE, "1.000000, 0.900000, 0.700000, 0.500000, 0.300000, 0.100000, 0.000000"),
+])
+@pytest.mark.parametrize("target", [KREA, P_H3])
+def test_image_sigma_round_trip(monkeypatch, target, values, stored, text):
+    workflow, image, krea, spec = modules()
+    monkeypatch.setattr(workflow.model_catalog, "model_file_bytes", lambda *_: None)
+    validate = spec.validate_spec
+    monkeypatch.setattr(spec, "validate_spec", lambda raw, **_: validate(raw, check_files=False))
+    sampling = {"sigmas": values}
+    if target == KREA:
+        render = {**spec.default_spec(73, 1024, 1024), "steps": 6}
+        snapshot = image.build_snapshot("Cobalt scarf", 73, 1024, 1024, BASIS, POLICY,
+                                        render_spec=render, sampling=sampling)
+        graph = krea.Krea2CreateAdapter(object()).compile_graph(snapshot)
+    else:
+        request = catalog_request(workflow, target, steps=6)
+        snapshot = workflow.build_snapshot({**request, "sampling": sampling}, [], BASIS, POLICY)
+        effective = snapshot["effective_input"]
+        graph = workflow.run.compile_request(workflow.compiler(target), effective["workflow"], effective["sampling"])
+    decoded = image.parse_canonical(image.validate_snapshot(snapshot))
+    assert decoded["effective_input"]["sampling"]["sigmas"] == stored
+    assert one(graph, "ManualSigmas")[1]["sigmas"] == text
 
 
 def assert_native_inputs(graph, legacy):

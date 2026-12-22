@@ -111,7 +111,12 @@ def apply(graph, target, sampling):
         return [node_id, 0]
 
     passes, curve = sampling.get("passes"), sampling.get("sigmas")
-    manual = {"class_type": "ManualSigmas", "inputs": {"sigmas": native.curve_text(curve)}} if curve else None
+    manual = None
+    if curve:
+        # Preserve the frozen graph text of curves already stored at six decimals.
+        decimals = (native.IMAGE_CURVE_DECIMALS if any(v != round(v, native.CURVE_DECIMALS) for v in curve)
+                    else native.CURVE_DECIMALS)
+        manual = {"class_type": "ManualSigmas", "inputs": {"sigmas": native.curve_text(curve, decimals=decimals)}}
     if target in KSAMPLERS:
         node_id = KSAMPLERS[target]
         old = graph[node_id]["inputs"]

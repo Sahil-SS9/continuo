@@ -25,6 +25,7 @@ NOISE_NODES: dict[str, tuple[str, dict[str, Any]]] = {
 }
 NOISE_END_SAMPLERS = ("lcm",)  # SamplerLCM ramps s_noise to s_noise_end over its pass
 CURVE_DECIMALS = 6
+IMAGE_CURVE_DECIMALS = 9
 
 
 def number(value: Any, name: str, low: float, high: float, *, fail=ValueError) -> float:
@@ -82,7 +83,7 @@ def normalize_passes(value: Any, steps: int, *, fail=ValueError) -> list[dict[st
     return out
 
 
-def normalize_sigmas(value: Any, steps: int, *, fail=ValueError) -> list[float]:
+def normalize_sigmas(value: Any, steps: int, *, fail=ValueError, decimals=CURVE_DECIMALS) -> list[float]:
     """A drawn curve: steps + 1 numbers, the first at most 1, each smaller than the one before, the last 0."""
     if type(value) is not list:
         raise fail(f"sigmas must be a list of numbers: {steps + 1} values (steps + 1) falling from at most 1 to 0")
@@ -90,14 +91,14 @@ def normalize_sigmas(value: Any, steps: int, *, fail=ValueError) -> list[float]:
     for index, item in enumerate(value):
         if isinstance(item, bool) or type(item) not in (int, float) or not math.isfinite(item) or item < 0:
             raise fail(f"sigmas[{index}] must be a number from 0 to 1")
-        out.append(round(float(item), CURVE_DECIMALS))
+        out.append(round(float(item), decimals))
     if len(out) != steps + 1:
         raise fail(f"sigmas must hold {steps + 1} values (steps + 1); it holds {len(out)}")
     if out[0] > 1.0:
         raise fail("sigmas[0] must be at most 1")
     for index in range(1, len(out)):
         if out[index] >= out[index - 1]:
-            raise fail(f"sigmas must fall from one value to the next (sigmas[{index}] does not, at {CURVE_DECIMALS} decimals)")
+            raise fail(f"sigmas must fall from one value to the next (sigmas[{index}] does not, at {decimals} decimals)")
     if out[-1] != 0.0:
         raise fail("sigmas must end at 0")
     return out
@@ -146,5 +147,5 @@ def pass_chain(g: dict[str, Any], new: Callable[[], str], run: Mapping[str, Any]
     return latent
 
 
-def curve_text(sigmas: Iterable[float]) -> str:
-    return ", ".join(f"{float(v):.{CURVE_DECIMALS}f}" for v in sigmas)
+def curve_text(sigmas: Iterable[float], *, decimals=CURVE_DECIMALS) -> str:
+    return ", ".join(f"{float(v):.{decimals}f}" for v in sigmas)
