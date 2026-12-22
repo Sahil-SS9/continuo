@@ -148,4 +148,8 @@ def pass_chain(g: dict[str, Any], new: Callable[[], str], run: Mapping[str, Any]
 
 
 def curve_text(sigmas: Iterable[float], *, decimals=CURVE_DECIMALS) -> str:
-    return ", ".join(f"{float(v):.{decimals}f}" for v in sigmas)
+    def precision(v: float) -> int:
+        # Short values retain their legacy spelling, even within a higher-precision curve.
+        return CURVE_DECIMALS if decimals > CURVE_DECIMALS and v == round(v, CURVE_DECIMALS) else decimals
+
+    return ", ".join(f"{float(v):.{precision(v)}f}" for v in sigmas)
