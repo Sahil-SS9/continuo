@@ -84,24 +84,21 @@ you changed the scene or the cut since then, the edit is refused and nothing is 
 
 ## Changes in 1.2.11
 
-- **Long takes (#60).** Hermes follows open local video takes with no Continuo window open, including after a restart.
-  It fetches and saves a finished take when ComfyUI still has the result.
-- **Jobs stay with their ComfyUI (#55).** For jobs with a saved engine address, Continuo uses that address to check, fetch
-  and cancel the job, even if you change the setting. If a cancel ends a video or image job locally because its old
-  engine is unreachable, Continuo tries to stop that prompt when the engine answers again. An older ComfyUI may let
-  a prompt that is already running finish.
-- **Opening a project (#62).** Continuo keeps picture and clip previews on disk and reuses them when the source still matches.
-- **Stop for music and voice.** Waiting and running takes have **Stop** in their row and in Jobs. Hermes can use
-  `continuo_music_gen_stop` and `continuo_voice_stop`. Stop targets one take; a local cancellation does not guarantee
-  that ComfyUI stopped the prompt.
+- **Long takes (#60).** Continuo follows a local video take with no window open, also after a restart of Hermes, and saves
+  it to the project when it is finished, as long as ComfyUI still has the result.
+- **Jobs stay with their ComfyUI (#55).** A job is checked, fetched and stopped at the ComfyUI it was sent to, even if you
+  change the address meanwhile. If that ComfyUI is away when you cancel a video or image job, Continuo tries to stop it
+  there once it answers again. An older ComfyUI may finish a job that is already running.
+- **Opening a project (#62).** Previews of pictures and clips are kept on disk and used again while the file is unchanged.
+- **Stop for music and voice.** A waiting or running take has **Stop** in its row and in Jobs, and Hermes can stop it too.
+  Continuo asks ComfyUI to stop this one take and leaves other work there alone.
 - **Cut.** Right-click a song and choose **Replace sound file…** to change this one use of it; position, trim, level and
   fades stay. **Use in Cut** leaves songs elsewhere in the cut alone.
 - **Controls per model.** Video and Image show the controls the chosen model uses. **Avoid** works in Qwen Image Edit.
 - **Model downloads (#49).** A download never replaces a file you have. A double click on **Download** no longer stops it.
 - **Image (#44).** Image shows when it sets a saved picture job aside; the tooltip gives the reason.
 - **Scene and Remove** can use a supported graphics card when ComfyUI is not running.
-- **Deliver.** If the speed-ramp renderer fails because FFmpeg reports an unavailable encoder, Deliver names it when
-  FFmpeg supplies the name.
+- **Deliver.** When an export with a speed ramp fails for want of an encoder, the message names the encoder ffmpeg reported.
 
 After updating, restart Hermes and the desktop app together so both use the same version of Continuo.
 
