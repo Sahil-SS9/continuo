@@ -555,7 +555,10 @@ def _vt_watch_start() -> None:
         state = _vt_state()
         with state["lock"]:
             fresh = time.monotonic() - float(state["beat"]) < float(_VT_HUNG_SECONDS)
-            if state["halt"] or (_vt_watcher() is not None and state["store"] is store and fresh):
+            if state["halt"]:
+                return
+            if _vt_watcher() is not None and state["store"] is store and fresh:
+                state["wake"] = True
                 return
             thread = threading.Thread(target=_vt_watch, args=(store,), name="fs-video-takes", daemon=True)
             state["thread"], state["store"], state["beat"] = thread, store, time.monotonic()
@@ -624,15 +627,23 @@ def _vt_watch(store: Any) -> None:
             except Exception:  # noqa: BLE001 - unreadable: looked at again after the interval
                 rows = None
             if rows is not None and not rows:
+                # Keep ownership during the final recheck so stop can join us, and so another start need not race us.
                 with state["lock"]:
-                    if state["thread"] is me:
-                        state["thread"] = None
+                    if not mine():
+                        return
+                    state["wake"] = False
                 try:
-                    if _vt_open(store):  # opened while this watcher was leaving
-                        _vt_watch_start()
+                    rows = _vt_open(store)
                 except Exception:  # noqa: BLE001
-                    pass
-                return
+                    rows = None
+                with state["lock"]:
+                    if not mine():
+                        return
+                    if not rows:
+                        if state["wake"]:  # a start may have come after the final snapshot
+                            continue
+                        state["thread"] = None
+                        return
             try:  # other threads write looks and misses meanwhile (a poll's answer, a replaced watcher's late look)
                 looks, misses, now = state["looks"], state["misses"], time.monotonic()
                 for row in rows or []:
@@ -691,11 +702,13 @@ def _vq_stop(timeout: float = 10.0) -> None:  # noqa: F811
     """Stop this process's take watcher too and wait for it (plugin unload; a test's end). None starts while the
     starter and the tombstone watcher stop."""
     state = _vt_state()
-    state["halt"] = True
-    try:
+    with state["lock"]:
+        state["halt"] = True
         thread = state["thread"]
+    try:
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout)
         _vq_stop_before_takes(timeout)
     finally:
-        state["halt"] = False
+        with state["lock"]:
+            state["halt"] = False

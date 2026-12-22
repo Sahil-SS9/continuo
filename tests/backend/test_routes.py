@@ -2056,28 +2056,26 @@ class ManagedDownloadRouteTests(unittest.TestCase):
                     client_factory=lambda **kwargs: Client(),
                 )
             )
-            for _ in range(1000):
-                if started.is_set():
-                    break
-                await asyncio.sleep(0)
-            self.assertTrue(started.is_set())
-
-            task.cancel()
-            await asyncio.sleep(0.02)
-            self.assertFalse(task.done())
-            self.assertEqual(sink.state, "abort_requested")
-            caught_late = None
             try:
-                sink.write(b"late write")
-            except BaseException as exc:
-                caught_late = exc
-            self.assertIsNotNone(caught_late)
-            self.assertEqual(type(caught_late).__name__, "DownloadError")
+                self.assertTrue(await asyncio.to_thread(started.wait, 2), "download worker did not start")
 
-            task.cancel()
-            await asyncio.sleep(0.02)
-            self.assertFalse(task.done())
-            release.set()
+                task.cancel()
+                await asyncio.sleep(0.02)
+                self.assertFalse(task.done())
+                self.assertEqual(sink.state, "abort_requested")
+                caught_late = None
+                try:
+                    sink.write(b"late write")
+                except BaseException as exc:
+                    caught_late = exc
+                self.assertIsNotNone(caught_late)
+                self.assertEqual(type(caught_late).__name__, "DownloadError")
+
+                task.cancel()
+                await asyncio.sleep(0.02)
+                self.assertFalse(task.done())
+            finally:
+                release.set()
             with self.assertRaises(asyncio.CancelledError):
                 await task
 

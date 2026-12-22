@@ -207,6 +207,7 @@ class ContinuationRouteTests(unittest.TestCase):
         health = mock.patch.object(self.api, "_comfy_static_health", side_effect=ready)
         health.start()
         self.addCleanup(health.stop)
+        self.addCleanup(self.api._vq_stop)
 
     def submit(self, target, args, crid):
         return asyncio.run(self.api.submit(self.api.SubmitRequest(

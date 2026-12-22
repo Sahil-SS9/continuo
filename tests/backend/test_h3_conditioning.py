@@ -541,6 +541,7 @@ class H3RouteTests(unittest.TestCase):
         self.health = mock.patch.object(self.api, "_comfy_static_health", side_effect=ready)
         self.health.start()
         self.addCleanup(self.health.stop)
+        self.addCleanup(self.api._vq_stop)
 
     def _submit(self, target, args, crid):
         return asyncio.run(self.api.submit(self.api.SubmitRequest(

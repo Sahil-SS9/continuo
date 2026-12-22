@@ -276,7 +276,7 @@ def test_extracted_declarations_are_ast_identical_to_generic_image_admission():
     # the route code itself, not only its size. After an intended change take the new value from this test's failure
     # and name the declarations whose bodies changed in the commit message; the history of earlier values is in git.
     assert hashlib.sha256(canonical.encode()).hexdigest() == (
-        'ec1b4523bffe7da40967c06419378c93a8acc60638a45464fc549c5ac743c93e'
+        'c61ddbba7c2be7e5095fe77516eda5fe550e883c5dcd017a508e7033d4d2ca9b'
     )
 
 
