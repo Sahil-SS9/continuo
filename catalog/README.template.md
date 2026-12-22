@@ -85,22 +85,23 @@ you changed the scene or the cut since then, the edit is refused and nothing is 
 ## Changes in 1.2.11
 
 - **Long takes (#60).** Continuo follows a local video take with no window open, also after a restart of Hermes, and saves
-  it to the project when it is finished, as long as ComfyUI still has the result.
-- **Jobs stay with their ComfyUI (#55).** A job is checked, fetched and stopped at the ComfyUI it was sent to, even if you
-  change the address meanwhile. If that ComfyUI is away when you cancel a video or image job, Continuo tries to stop it
-  there once it answers again. An older ComfyUI may finish a job that is already running.
+  it when it is finished, as long as ComfyUI still has the result.
+- **Jobs stay with their ComfyUI (#55).** A job started in this version is checked, fetched and stopped at the ComfyUI it was
+  sent to, even if you change the address meanwhile. If you cancel a video or image job after such a change and its
+  ComfyUI is away, Continuo keeps trying to stop it there for up to 24 hours. An older ComfyUI may finish a job that is
+  already running.
 - **Opening a project (#62).** Previews of pictures and clips are kept on disk and used again while the file is unchanged.
 - **Start of Hermes (#85).** Hermes gets the Continuo tools on a slow computer too. A start of Continuo that took longer than
   ten seconds, most often the first one after an update, left Hermes without them.
 - **Stop for music and voice.** A waiting or running take has **Stop** in its row and in Jobs, and Hermes can stop it too.
-  Continuo asks ComfyUI to stop this one take and leaves other work there alone.
+  If ComfyUI already has the take, Continuo asks it to stop this one take and leaves other work there alone.
 - **Cut.** Right-click a song and choose **Replace sound file…** to change this one use of it; position, trim, level and
   fades stay. **Use in Cut** leaves songs elsewhere in the cut alone.
 - **Controls per model.** Video and Image show the controls the chosen model uses. **Avoid** works in Qwen Image Edit.
 - **Model downloads (#49).** A download never replaces a file you have. A double click on **Download** no longer stops it.
 - **Image (#44).** Image shows when it sets a saved picture job aside; the tooltip gives the reason.
 - **Scene and Remove** can use a supported graphics card when ComfyUI is not running.
-- **Deliver.** When an export with a speed ramp fails for want of an encoder, the message names the encoder ffmpeg reported.
+- **Deliver.** When an export with a speed ramp fails for want of an encoder, the message names the missing encoder.
 
 After updating, restart Hermes and the desktop app together so both use the same version of Continuo.
 
