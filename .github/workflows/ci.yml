@@ -35,10 +35,7 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: ffmpeg
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
-          ffmpeg -version | head -1
+        run: bash ci/install-ffmpeg.sh
       - name: Python packages
         run: python -m pip install --require-hashes --no-deps -r ci/requirements.txt
       # Apple's FCPXML 1.9 DTD is never committed: it is fetched once and accepted only with its pinned sha256
@@ -82,9 +79,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: ffmpeg
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
+        run: bash src/x/continuo/ci/install-ffmpeg.sh
       - name: Python packages
         run: python -m pip install --require-hashes --no-deps -r src/x/continuo/ci/requirements-hermes.txt
       - name: Node packages
@@ -151,11 +146,7 @@ jobs:
           "$chrome" --version
           echo "CHROME_EXE=$chrome" >> "$GITHUB_ENV"
       - name: ffmpeg
-        run: |
-          if ! command -v ffmpeg >/dev/null; then
-            sudo apt-get install -y --no-install-recommends ffmpeg
-          fi
-          ffmpeg -version | sed -n '1p'
+        run: bash ci/install-ffmpeg.sh
       - name: FCPXML DTD
         run: |
           dtd=$(python ci/fetch-fcpxml-dtd.py "$RUNNER_TEMP/fcpxml-dtd")
