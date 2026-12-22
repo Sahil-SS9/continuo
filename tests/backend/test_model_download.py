@@ -732,18 +732,18 @@ class ModelDownloadTests(unittest.TestCase):
         part.write_bytes(b"x" * 50_000)
         path = Path(__file__).resolve().parents[2] / "backend" / "film-suite" / "dashboard" / "generation" / "model_fetch.py"
         holder = subprocess.Popen(
-            [sys.executable, "-c", "import importlib.util, sys, time; from pathlib import Path\n"
+            [sys.executable, "-c", "import importlib.util, os, sys; from pathlib import Path\n"
              "spec = importlib.util.spec_from_file_location('mf', sys.argv[1]); mf = importlib.util.module_from_spec(spec)\n"
-             "spec.loader.exec_module(mf); mf._claim(mf.lock_path(mf.long_path(Path(sys.argv[2])))); print('held', flush=True); time.sleep(60)",
-             str(path), str(self.dest(ANIMA[0]))], stdout=subprocess.PIPE, text=True)
+             "spec.loader.exec_module(mf); mf._claim(mf.lock_path(mf.long_path(Path(sys.argv[2])))); print('held', flush=True); sys.stdin.read(); os._exit(1)",
+             str(path), str(self.dest(ANIMA[0]))], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         try:
             self.assertEqual(holder.stdout.readline().strip(), "held")
             self.assertEqual(self.start("anima", [ANIMA[0]]).json()["started"], [ANIMA[0]])
             task = self.finish()[ANIMA[0]]
         finally:
-            holder.kill()
-            holder.wait(10)
-            holder.stdout.close()
+            # The end of its input ends the holder, without any cleanup. kill() would end only the starter that a
+            # virtual environment's python.exe is on Windows, and the file stays in use a moment longer than that.
+            holder.communicate(timeout=10)
         self.assertEqual((task["state"], task["code"], task["done_bytes"]), ("failed", "busy", 0), task)
         self.assertEqual((part.stat().st_size, self.hub.requests), (50_000, []))
 
@@ -1318,10 +1318,10 @@ class ModelFetchTests(unittest.TestCase):
         dest = self.dir / "f.safetensors"
         path = Path(__file__).resolve().parents[2] / "backend" / "film-suite" / "dashboard" / "generation" / "model_fetch.py"
         holder = subprocess.Popen(
-            [sys.executable, "-c", "import importlib.util, sys, time; from pathlib import Path\n"
+            [sys.executable, "-c", "import importlib.util, os, sys; from pathlib import Path\n"
              "spec = importlib.util.spec_from_file_location('mf', sys.argv[1]); mf = importlib.util.module_from_spec(spec)\n"
-             "spec.loader.exec_module(mf); mf._claim(mf.lock_path(Path(sys.argv[2]))); print('held', flush=True); time.sleep(60)",
-             str(path), str(dest)], stdout=subprocess.PIPE, text=True)
+             "spec.loader.exec_module(mf); mf._claim(mf.lock_path(Path(sys.argv[2]))); print('held', flush=True); sys.stdin.read(); os._exit(1)",
+             str(path), str(dest)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         try:
             self.assertEqual(holder.stdout.readline().strip(), "held")
             with self.assertRaises(self.fetch.FetchError) as caught:
@@ -1329,9 +1329,9 @@ class ModelFetchTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, "busy")
             self.assertEqual(self.hub.requests, [])
         finally:
-            holder.kill()
-            holder.wait(10)
-            holder.stdout.close()
+            # The end of its input ends the holder, without any cleanup. kill() would end only the starter that a
+            # virtual environment's python.exe is on Windows, and the file stays in use a moment longer than that.
+            holder.communicate(timeout=10)
         self.assertTrue(self.fetch.lock_path(dest).exists())  # the name stays when its owner ends; the claim does not
         self.assertTrue(self.run_fetch(dest))
         self.assertEqual(dest.read_bytes(), self.data)
