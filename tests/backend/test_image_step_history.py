@@ -37,6 +37,19 @@ def _feed(hub, prompt_id: str, total: int, *, size=(48, 32)) -> None:
         hub.handle(kj_step(step, total))
 
 
+def _pass(hub, sigmas, *, through=None, delta=0.25, image="YQ==", prompt_id="p"):
+    total = len(sigmas) - 1
+    counts = []
+    for step in range((total if through is None else through) + 1):
+        hub.handle(json.dumps({"type": "kj_preview_override", "data": {
+            "node_id": "500", "step": step, "total": total, "image": image,
+            "sigmas": sigmas if step == 0 else None, "sigma": sigmas[max(0, step - 1)],
+            "delta": delta if step else None, "step_ms": 20 * step if step else None}}))
+        live = hub.live(prompt_id)
+        counts.append((live["step"], live["total"]))
+    return counts
+
+
 class HubHistoryTests(unittest.TestCase):
     def setUp(self) -> None:
         self.mod = base._module()
@@ -79,6 +92,66 @@ class HubHistoryTests(unittest.TestCase):
         self.assertLessEqual(entry.history_bytes, self.mod.HISTORY_MAX_BYTES)
         steps = sorted(entry.history)
         self.assertEqual((steps[0], steps[-1]), (0, 40))
+
+    def test_explicit_image_passes_join_the_whole_measured_curve_and_live_counts(self) -> None:
+        self.hub.watch("p", pass_steps=6)
+        self.hub.handle(base.progress("p", 0, 3))
+        first = _pass(self.hub, [1, .9, .8, .7])
+        second = _pass(self.hub, [.7, .5, .2, 0], delta=.5, image="Yg==")
+        self.assertEqual(first + second, [(0, 6), (1, 6), (2, 6), (3, 6), (3, 6), (4, 6), (5, 6), (6, 6)])
+        history = self.hub.history("p")
+        self.assertEqual(history["total"], 6)
+        self.assertEqual(history["sigmas"], [1, .9, .8, .7, .5, .2, 0])
+        self.assertEqual(history["deltas"], [.25, .25, .25, .5, .5, .5])
+        self.assertEqual(history["step_times"], [20, 40, 60, 20, 40, 60])
+        self.assertEqual([frame["step"] for frame in history["frames"]], list(range(7)))
+        self.assertEqual(history["frames"][3]["image_b64"], "YQ==")
+
+    def test_three_passes_join_even_if_a_boundary_image_shows_new_noise(self) -> None:
+        self.hub.watch("p", pass_steps=6)
+        self.hub.handle(base.progress("p", 0, 2))
+        _pass(self.hub, [1, .8, .6])
+        # A pass with fresh noise still uses the next slice of the measured schedule.
+        _pass(self.hub, [.6, .4, .2], image="bm9pc2U=")
+        self.hub.watch("p")
+        _pass(self.hub, [.2, .1, 0])
+        history = self.hub.history("p")
+        self.assertEqual(history["sigmas"], [1, .8, .6, .4, .2, .1, 0])
+        self.assertEqual([frame["step"] for frame in history["frames"]], list(range(7)))
+
+    def test_refinement_interrupted_and_non_image_schedules_do_not_join(self) -> None:
+        for flag, first, through, second in (
+            (True, [1, .9, .5], None, [.8, .4, 0]),  # refinement starts at its own sigma
+            (True, [1, .9, .5], 1, [.5, .4, 0]),  # prior schedule never finished
+            (True, [1, .9, 0], None, [0, .4, 0]),  # zero is never a continuation boundary
+            (False, [1, .9, .5], None, [.5, .4, 0]),  # another hub consumer retains the old path
+        ):
+            with self.subTest(flag=flag, first=first, through=through, second=second):
+                hub = self.mod.PreviewHub("ws://unused")
+                hub.watch("p", pass_steps=4 if flag else None)
+                hub.handle(base.progress("p", 0, 2))
+                _pass(hub, first, through=through)
+                self.assertEqual(_pass(hub, second, delta=.5), [(0, 2), (1, 2), (2, 2)])
+                history = hub.history("p")
+                self.assertEqual(history["sigmas"], second)
+                self.assertEqual(history["deltas"], [.5, .5])
+                self.assertEqual([frame["step"] for frame in history["frames"]], [0, 1, 2])
+
+    def test_joined_history_remains_bounded_in_frames_and_bytes(self) -> None:
+        for byte_limit in (self.mod.HISTORY_MAX_BYTES, 45):
+            with self.subTest(byte_limit=byte_limit):
+                self.mod.HISTORY_MAX_BYTES = byte_limit
+                hub = self.mod.PreviewHub("ws://unused")
+                hub.watch("p", pass_steps=120)
+                hub.handle(base.progress("p", 0, 60))
+                _pass(hub, [v / 120 for v in range(120, 59, -1)])
+                _pass(hub, [v / 120 for v in range(60, -1, -1)])
+                history = hub.history("p")
+                frames = history["frames"]
+                self.assertEqual(history["total"], 120)
+                self.assertEqual((frames[0]["step"], frames[-1]["step"]), (0, 120))
+                self.assertLessEqual(len(frames), self.mod.HISTORY_MAX_FRAMES)
+                self.assertLessEqual(sum(frame["bytes"] for frame in frames), byte_limit)
 
     def test_pending_history_outlives_expiry_and_watch_cap_until_persisted(self) -> None:
         self.hub.watch("keep")

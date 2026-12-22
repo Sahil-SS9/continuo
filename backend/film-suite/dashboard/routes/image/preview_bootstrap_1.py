@@ -45,7 +45,12 @@ def _image_preview_watch(job: Mapping[str, Any] | None) -> None:
                     _IMAGE_PREVIEW_JOBS.pop(next(iter(_IMAGE_PREVIEW_JOBS)))
             if getattr(hub, "on_change", None) is None:
                 hub.on_change = _image_preview_changed
-            hub.watch(prompt_id)
+            effective = ((job or {}).get("request_snapshot") or {}).get("effective_input") or {}
+            passes = (effective.get("sampling") or {}).get("passes") or ()
+            if len(passes) > 1:
+                hub.watch(prompt_id, pass_steps=sum(row["steps"] for row in passes))
+            else:
+                hub.watch(prompt_id)
             hub.ensure_started()
     except Exception:  # noqa: BLE001 - preview is a convenience, never a failure
         pass

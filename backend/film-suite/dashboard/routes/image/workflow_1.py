@@ -281,6 +281,8 @@ async def image_workflow_submit(request: ImageWorkflowSubmitRequest) -> Any:
             member_job, place_answer = await _place_image_send(request, coordinator, member_key, member)  # for_place: the picture joins its place
             if member_job is None:
                 return place_answer
+            if sampling and "passes" in sampling:
+                _image_preview_watch(member_job)
             members.append((index, member["artist_input"]["seed"], member_job))
         job = members[0][2]
         _job_runs_note([m[2]["image_producer_job_id"] for m in members])  # w45-s1 item 6 (MED-108): one run, one author

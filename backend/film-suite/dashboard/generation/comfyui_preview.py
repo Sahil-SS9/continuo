@@ -121,7 +121,8 @@ class _Entry:
     # model catalog), where @dataclass cannot resolve its own module.
     __slots__ = ("state", "value", "maximum", "node", "frame", "mime", "frame_seq", "touched", "updated_at", "encoded",
                  "rev", "kj", "kj_image", "kj_mime", "sigmas", "deltas", "step_times", "progress_at",
-                 "history", "history_bytes", "history_total", "history_wh", "persisted", "announced")
+                 "history", "history_bytes", "history_total", "history_wh", "persisted", "announced",
+                 "pass_steps", "kj_offset")
 
     def __init__(self) -> None:
         self.state: str = "waiting"
@@ -151,6 +152,8 @@ class _Entry:
         self.history_total: int | None = None
         self.history_wh: tuple[int | None, int | None] = (None, None)
         self.persisted: bool = False
+        self.pass_steps: int | None = None
+        self.kj_offset = 0
         # (rev, frame_seq, state) last handed to PreviewHub.on_change.
         self.announced: tuple[int, int, str] | None = None
 
@@ -318,13 +321,15 @@ class PreviewHub:
             await asyncio.sleep(delay)
 
     # -- bookkeeping -------------------------------------------------------
-    def watch(self, prompt_id: str) -> None:
+    def watch(self, prompt_id: str, *, pass_steps: int | None = None) -> None:
         if type(prompt_id) is not str or not 1 <= len(prompt_id) <= 256:
             return
         self._expire()
         entry = self._entries.get(prompt_id)
         if entry is None:
             entry = self._entries[prompt_id] = _Entry()
+        if entry.pass_steps is None:
+            entry.pass_steps = pass_steps
         entry.touched = self._clock()
         self._entries.move_to_end(prompt_id)
         while len(self._entries) > MAX_WATCHED:
@@ -513,6 +518,13 @@ class PreviewHub:
         entry.kj_image = entry.kj_mime = None
         entry.rev += 1
 
+    @staticmethod
+    def _resize_history(entry: _Entry, total: int) -> None:
+        keep = history_keep_steps(total)
+        for key in entry.history.keys() - keep:
+            entry.history_bytes -= entry.history.pop(key)[5]
+        entry.history_total = total
+
     def _record(self, entry: _Entry, step: int, total: int, image_b64: str, mime: str,
                 sigma: float | None, delta: float | None, step_ms: float | None) -> None:
         """Keep one step frame, bounded: <= 64 frames, <= 12 MB per take, <= 128 MB per hub."""
@@ -523,10 +535,7 @@ class PreviewHub:
             return
         if entry.history_total != total:
             # A new sigma schedule (or the first frame): steps outside the new keep set go.
-            keep = history_keep_steps(total)
-            for key in [k for k in entry.history if k not in keep]:
-                entry.history_bytes -= entry.history.pop(key)[5]
-            entry.history_total = total
+            self._resize_history(entry, total)
         old = entry.history.pop(step, None)
         if old is not None:
             entry.history_bytes -= old[5]
@@ -566,6 +575,22 @@ class PreviewHub:
             entry.history.clear()
             entry.history_bytes = 0
 
+    def _continue_schedule(self, entry: _Entry, total: int, curve: list[float]) -> bool:
+        entry.kj_offset = 0
+        previous = entry.kj
+        if previous is None or total < 1 or len(curve) != total + 1:
+            return False
+        end = previous["total"]
+        if not (0 < end <= KJ_MAX_STEPS - total and previous["step"] == end
+                and len(entry.deltas) == end and len(entry.sigmas) == end + 1
+                and entry.sigmas[-1] != 0 and entry.sigmas[-1] == curve[0]):
+            return False
+        entry.kj_offset = end
+        entry.sigmas.extend(curve[1:])
+        if entry.history:
+            self._resize_history(entry, end + total)
+        return True
+
     def _handle_kj(self, entry: _Entry, data: dict[str, Any]) -> None:
         """One 'kj_preview_override' payload: picture + per-step stats, bounded."""
         node = data.get("node_id")
@@ -575,8 +600,25 @@ class PreviewHub:
         if type(step) is not int or type(total) is not int or not 0 <= step <= total <= KJ_MAX_STEPS:
             return
         sigmas = data.get("sigmas")
-        if isinstance(sigmas, list) and sigmas:
-            entry.sigmas = [v for v in (_num(s) for s in sigmas[:KJ_MAX_STEPS + 1]) if v is not None]
+        has_curve = isinstance(sigmas, list) and bool(sigmas)
+        curve = [v for v in (_num(s) for s in sigmas[:KJ_MAX_STEPS + 1]) if v is not None] if has_curve else []
+        joined = False
+        if entry.pass_steps is not None:
+            if step == 0:
+                # An incomplete boundary is not evidence that the schedules meet.
+                if not has_curve or len(sigmas) != total + 1 or len(curve) != total + 1:
+                    curve = []
+                joined = self._continue_schedule(entry, total, curve)
+                if not joined:
+                    if entry.kj is not None:  # an independent stage keeps its own progress denominator
+                        entry.pass_steps = 0
+                    entry.sigmas = curve
+        elif has_curve:
+            entry.sigmas = curve
+        if entry.kj_offset:
+            step, total = step + entry.kj_offset, total + entry.kj_offset
+            if not joined and (total != entry.kj["total"] or step < entry.kj["step"]):
+                return  # a late step from another schedule is not part of this pass
         if step == 0:
             entry.deltas, entry.step_times = [], []
         elif step == len(entry.deltas) + 1:
@@ -587,7 +629,8 @@ class PreviewHub:
         if type(image) is str and 0 < len(image) <= KJ_MAX_IMAGE_CHARS and mime in ("image/jpeg", "image/png", "image/webp"):
             entry.kj_image, entry.kj_mime = image, mime
             entry.history_wh = (w if type(w) is int and 0 < w <= 16384 else None, h if type(h) is int and 0 < h <= 16384 else None)
-            self._record(entry, step, total, image, mime, _num(data.get("sigma")), _num(data.get("delta")), _num(data.get("step_ms")))
+            if not joined or step not in entry.history:  # keep the previous pass's completed frame at the shared boundary
+                self._record(entry, step, total, image, mime, _num(data.get("sigma")), _num(data.get("delta")), _num(data.get("step_ms")))
         entry.kj = {"node_id": node, "step": step, "total": total,
                     "w": w if type(w) is int and 0 < w <= 16384 else None,
                     "h": h if type(h) is int and 0 < h <= 16384 else None,
@@ -608,7 +651,7 @@ class PreviewHub:
                     "step_times": [], "image_b64": None, "mime": None}
         kj = entry.kj
         step = kj["step"] if kj else entry.value
-        total = kj["total"] if kj else entry.maximum
+        total = max(kj["total"], entry.pass_steps or 0) if kj else entry.maximum
         avg = kj["avg_step_ms"] if kj and kj["avg_step_ms"] is not None else None
         if avg is None:
             known = [t for t in entry.step_times[-8:] if t is not None]

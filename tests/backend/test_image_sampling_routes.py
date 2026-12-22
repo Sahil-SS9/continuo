@@ -128,6 +128,21 @@ def test_krea_submit_routes_the_split_to_the_transformed_graph():
             graph = submitted[0]
             assert {n["inputs"]["sampler_name"] for n in graph.values() if n["class_type"] == "KSamplerSelect"} == {"er_sde", "lcm"}
             assert next(n["inputs"]["steps"] for n in graph.values() if n["class_type"] == "BasicScheduler") == 6
+            from tests.backend.test_image_step_history import _pass
+            from tests.backend.test_comfyui_preview import progress
+            pid = "offline-krea"
+            hub = scene.api._IMAGE_PREVIEW_HUB
+            hub.handle(progress(pid, 0, 3))
+            _pass(hub, [1, .9, .8, .7], prompt_id=pid)
+            params = {"job": reply.json()["image_producer_job_id"], "scope": support.SCOPE}
+            before = (await scene.http.get("/image/preview/live", params=params)).json()
+            assert (before["step"], before["total"]) == (3, 6), before
+            _pass(hub, [.7, .5, .2, 0], prompt_id=pid)
+            live = (await scene.http.get("/image/preview/live", params=params)).json()
+            assert (live["step"], live["total"]) == (6, 6), live
+            history = (await scene.http.get("/image/steps", params=params)).json()
+            assert history["sigmas"] == [1, .9, .8, .7, .5, .2, 0]
+            assert [frame["step"] for frame in history["frames"]] == list(range(7))
         finally:
             await scene.asyncTearDown()
     asyncio.run(run())
