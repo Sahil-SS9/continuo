@@ -1,0 +1,31 @@
+{
+  "image": {
+    "anima-turbo-create-v1": "425f4e8321705288621ae39d9255df916047b9f9ac4d7736fba1b2dd78ada1f8",
+    "flux2-klein-9b-t2i-v1": "e002b51099bcf928d20d4f3e7e87ed648044821814f1cdd12d51e64e639d3e37",
+    "flux3-klein-sd-create-v1": "1184b3adebc6c1cea15f3ec2e3fe847c0992fe1e3e08bd910e8fba165cc32bb7",
+    "gpt-image-2-create-v1": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "ideogram4-create-v1": "6c73f6f98cbe045acf5e327f06cdd7110d2e9e43c25c183311ac7356d4a7c9f4",
+    "krea2:implicit": "fcc9710477abd86c62e7f3a60ab2085378723e8a6635b8cb9e7384c51fa9bcef",
+    "krea2:raw:1": "4571d735adbffd878985bd31ef418681153160b73be0048c40e5d228796d4db4",
+    "krea2:raw:2": "1056c90a07767bb5828d2d7b3524c7133a365a67ef31f156ab31b877bb5ea653",
+    "krea2:turbo:1": "fcc9710477abd86c62e7f3a60ab2085378723e8a6635b8cb9e7384c51fa9bcef",
+    "krea2:turbo:2": "fcc9710477abd86c62e7f3a60ab2085378723e8a6635b8cb9e7384c51fa9bcef",
+    "minimax-h3-image-create-v1": "0e66a7b2fa6aacfa995a183e2395274320645f848081965f999782f43eb0ccfb",
+    "minimax-h3-image-create-v1:large": "e4ce0594135a2398160c26715361e5b0330f232b5d1fda657e61b78a5f5ccad0",
+    "moss-image-sft-create-v1": "7868424f19ffe26a9b602f71d16dca09a358469612e45a5de2936d00a647bbc5",
+    "p-h3-image-lora-t2i-v1": "6328bf5efa7479bcf127a1ca90973b90ab001f23427ea289ad6d6dc1aa99c9a6",
+    "qwen-image-2.1-create-pe-v3-v2": "ceab05eb6f380dacef7849c492bf9750d4799e957573de34059b54e8eaa98c4d"
+  },
+  "video": {
+    "minimax-h3-frames-v1:both": "7228d5c9a7e803e56c309fe428afa27dc6adc9057121f73505a3a6a042c1212f",
+    "minimax-h3-frames-v1:curve": "57d58719527caddfbc1667120a38c2911a998e53d2c9d68824be9ba83765424b",
+    "minimax-h3-frames-v1:legacy": "2db2ce9e0a0afe3caa03367cc94a88bdbd24b7daf411ae498de65fd536b3ce91",
+    "minimax-h3-frames-v1:passes": "968b94f1dc5c42ce0262f499caaa4679327647c4e17d396d0c3801fe11376e03",
+    "minimax-h3-frames-v1:sandwich": "f8cdff4db0d332627bf4ea208ddef9786d37db994a194e1b68f989d0e4f53012",
+    "minimax-h3-frames-v1:shark": "157c013970d2bfb9e9cec62bce3413165e65369f5c79f117df606807f0e6807a",
+    "minimax-h3-references-v1:both": "645cea4103224d5016164415e98889c6791dab4f03bc698a8788f1fbe581f8c2",
+    "minimax-h3-references-v1:curve": "983a0aebecf261921284e4fb50e1617e10acd2ee290845a58ed8b256e400cf97",
+    "minimax-h3-references-v1:legacy": "a8ae4438a685f7eb9903efff9c9366dd2a23d5657c79dfe0f217874319a7b646",
+    "minimax-h3-references-v1:passes": "59c06fb47948c5366cfbe0be0142ff2f35a259fc59f0578dec4740b3adab101c"
+  }
+}
