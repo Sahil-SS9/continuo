@@ -216,6 +216,9 @@ tests/backend/test_model_catalog_evidence_history_echo.py::test_runtime_owns_a_s
 tests/backend/test_model_download.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_model_download.py::ModelFetchTests | core | runs on the core machine (nothing beyond ci/requirements.txt)
 tests/backend/test_model_download.py::ModelFetchNetworkTests | core | runs on the core machine (nothing beyond ci/requirements.txt)
+tests/backend/test_model_helper.py | core | runs on the core machine (nothing beyond ci/requirements.txt)
+tests/backend/test_model_helper_load.py | core | runs on the core machine (nothing beyond ci/requirements.txt)
+tests/backend/test_model_helper_transfers.py | core | runs on the core machine (nothing beyond ci/requirements.txt)
 tests/backend/test_model_sources.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_model_sources.py::ModelSourcesCheckTests::test_real_sources_file_pins_urls_and_never_main | core | runs on the core machine (nothing beyond ci/requirements.txt)
 tests/backend/test_model_sources_extra_paths.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
