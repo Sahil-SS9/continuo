@@ -84,21 +84,24 @@ you changed the scene or the cut since then, the edit is refused and nothing is 
 
 ## Changes in 1.2.11
 
-- **Long takes (#60).** A video take finishes and lands in the project with the window closed or hidden, and also after
-  a restart of Hermes.
-- **Jobs stay with their ComfyUI (#55).** A job is followed, fetched and stopped at the ComfyUI it was sent to, even if
-  you change the address meanwhile. A job you cancel while that ComfyUI is away is stopped there once it answers again.
-- **Opening a project (#62).** Previews of takes are kept on disk. A project you opened before shows them without reading
-  every take again.
-- **Stop for music and voice.** A waiting or running take has **Stop** in its row and in Jobs. Other work on that ComfyUI
-  goes on.
+- **Long takes (#60).** Hermes follows open local video takes with no Continuo window open, including after a restart.
+  It fetches and saves a finished take when ComfyUI still has the result.
+- **Jobs stay with their ComfyUI (#55).** For jobs with a saved engine address, Continuo uses that address to check, fetch
+  and cancel the job, even if you change the setting. If a cancel ends a video or image job locally because its old
+  engine is unreachable, Continuo tries to stop that prompt when the engine answers again. An older ComfyUI may let
+  a prompt that is already running finish.
+- **Opening a project (#62).** Continuo keeps picture and clip previews on disk and reuses them when the source still matches.
+- **Stop for music and voice.** Waiting and running takes have **Stop** in their row and in Jobs. Hermes can use
+  `continuo_music_gen_stop` and `continuo_voice_stop`. Stop targets one take; a local cancellation does not guarantee
+  that ComfyUI stopped the prompt.
 - **Cut.** Right-click a song and choose **Replace sound file…** to change this one use of it; position, trim, level and
   fades stay. **Use in Cut** leaves songs elsewhere in the cut alone.
 - **Controls per model.** Video and Image show the controls the chosen model uses. **Avoid** works in Qwen Image Edit.
 - **Model downloads (#49).** A download never replaces a file you have. A double click on **Download** no longer stops it.
-- **Image (#44).** Image names the reason when it sets a saved job aside.
-- **Scene and Remove** use the graphics card while ComfyUI is not running.
-- **Deliver.** An export with a speed ramp names the encoder your ffmpeg lacks.
+- **Image (#44).** Image shows when it sets a saved picture job aside; the tooltip gives the reason.
+- **Scene and Remove** can use a supported graphics card when ComfyUI is not running.
+- **Deliver.** If the speed-ramp renderer fails because FFmpeg reports an unavailable encoder, Deliver names it when
+  FFmpeg supplies the name.
 
 After updating, restart Hermes and the desktop app together so both use the same version of Continuo.
 
@@ -124,7 +127,7 @@ the Continuo pane inside Hermes Desktop, video, the larger image models, and son
 are welcome, see [Feedback](#feedback).
 
 - **ffmpeg:** `brew install ffmpeg`.
-- The optional Beat, Song and Scene installers need `uv` on `PATH`. On macOS, run `brew install uv` or use [Astral’s installer](https://docs.astral.sh/uv/getting-started/installation/). `UV_CACHE_DIR` moves uv's download folder, for example to an external disk.
+- The optional Beat, Song and Scene installers need `uv` on `PATH`. On macOS, run `brew install uv` or use [Astral’s installer](https://docs.astral.sh/uv/getting-started/installation/).
 - **Machine-local records** (approved folders, analysis caches, job records) live in
   `~/Library/Application Support/hermes/film-suite/` unless `LOCALAPPDATA` is set, not in the temp folder macOS empties.
   On the default case-insensitive disk that `hermes` folder is also Hermes Desktop's own data folder (`Hermes`):
@@ -273,7 +276,7 @@ Continuo: each engine has its own installer, which downloads what it needs when 
 <details>
 <summary>Show</summary>
 
-Run these from the plugin directory; they need `uv` and `git` on the PATH. Beat, song and scene create their own Python environments and never modify the Hermes environment. Environment sizes are measured on Windows with the CUDA build of torch; with `--cpu-only` the song environment measured {{SONG_ENV_CPU}} and the scene environment {{SCENE_ENV_CPU}}. macOS is not measured. Model sizes are the files' own.
+Run these from the plugin directory; they need `uv` and `git` on the PATH. Beat, song and scene create their own Python environments and never modify the Hermes environment. They pass `UV_CACHE_DIR` to uv when it is set; it changes where uv keeps its downloads, not where the engines are installed. Environment sizes are measured on Windows with the CUDA build of torch; with `--cpu-only` the song environment measured {{SONG_ENV_CPU}} and the scene environment {{SCENE_ENV_CPU}}. macOS is not measured. Model sizes are the files' own.
 
 | Engine | Adds | Installer | Models | Environment |
 |:---|:---|:---|---:|---:|
@@ -350,12 +353,21 @@ The language model Hermes uses is your Hermes setting, not part of this plugin; 
 
 ### Background work
 
-Only while something you started runs:
+These workers handle work you started. Continuo can resume watching video takes or trying to stop an old prompt after
+Hermes restarts, without a Continuo window open.
 
 {{WORKERS}}
 
-To tell whether a music or voice take left running belongs to a Hermes that has stopped, Continuo asks the system
-whether that process still runs. It only reads; it never signals or ends a process.
+To tell whether a music or voice take left running belongs to a Hermes that has stopped, Continuo checks whether
+that process still runs. On macOS it reads the process start time and system boot time to distinguish reused process
+IDs. It never signals or ends a process as part of this check.
+
+### Logs
+
+If a route-backed Hermes tool raises an unexpected error, Continuo writes an error line to the Hermes log under
+`continuo.agent_tools`: the tool name, exception type and last location inside the plugin (relative file and line,
+or `unknown`). The line contains no arguments, exception message or traceback. When known, the location can also
+appear as `where` in the tool's error reply.
 
 ### Where it keeps data
 
