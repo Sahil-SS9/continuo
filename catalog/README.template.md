@@ -90,6 +90,8 @@ you changed the scene or the cut since then, the edit is refused and nothing is 
   change the address meanwhile. If that ComfyUI is away when you cancel a video or image job, Continuo tries to stop it
   there once it answers again. An older ComfyUI may finish a job that is already running.
 - **Opening a project (#62).** Previews of pictures and clips are kept on disk and used again while the file is unchanged.
+- **Start of Hermes (#85).** Hermes gets the Continuo tools on a slow computer too. A start of Continuo that took longer than
+  ten seconds, most often the first one after an update, left Hermes without them.
 - **Stop for music and voice.** A waiting or running take has **Stop** in its row and in Jobs, and Hermes can stop it too.
   Continuo asks ComfyUI to stop this one take and leaves other work there alone.
 - **Cut.** Right-click a song and choose **Replace sound file…** to change this one use of it; position, trim, level and
