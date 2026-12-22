@@ -91,10 +91,11 @@ you changed the scene or the cut since then, the edit is refused and nothing is 
   ComfyUI is away, Continuo keeps trying to stop it there for up to 24 hours. An older ComfyUI may finish a job that is
   already running.
 - **Opening a project (#62).** Previews of pictures and clips are kept on disk and used again while the file is unchanged.
-- **Start of Hermes (#85).** Hermes gets the Continuo tools on a slow computer too. A start of Continuo that took longer than
-  ten seconds, most often the first one after an update, left Hermes without them.
+- **Start of Hermes (#85).** Continuo now registers its tools with Hermes before it loads the rest. On a slow computer its
+  start could take longer than the ten seconds Hermes allows, for example right after an update of Hermes, and Hermes
+  then had no Continuo tools.
 - **Stop for music and voice.** A waiting or running take has **Stop** in its row and in Jobs, and Hermes can stop it too.
-  If ComfyUI already has the take, Continuo asks it to stop this one take and leaves other work there alone.
+  Other work in ComfyUI is left alone. When ComfyUI does not confirm the stop, Continuo says so.
 - **Cut.** Right-click a song and choose **Replace sound file…** to change this one use of it; position, trim, level and
   fades stay. **Use in Cut** leaves songs elsewhere in the cut alone.
 - **Controls per model.** Video and Image show the controls the chosen model uses. **Avoid** works in Qwen Image Edit.
