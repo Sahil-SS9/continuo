@@ -21,6 +21,17 @@ NO_SAMPLING = "This workflow does not offer sampling overrides"
 FLUX2_CURVE = "FLUX.2 Klein uses Flux2Scheduler for its size-dependent curve"
 REFUSALS = {"ideogram4-create-v1": "Ideogram 4 uses the model's own scheduler and a fixed Euler sampler",
             "gpt-image-2-create-v1": "GPT Image has no local sampler"}
+PREVIEW_PASSES: dict[str, dict[str, tuple[int, int]]] = {}
+
+
+def remember_preview_passes(prompt_id, graph, effective):
+    if len(passes := (effective.get("sampling") or {}).get("passes", ())) > 1:
+        nodes = [node for node, row in graph.items() if row["class_type"] == "SamplerCustomAdvanced"]
+        if len(nodes) == len(passes):
+            sizes = [row["steps"] for row in passes]
+            PREVIEW_PASSES[prompt_id] = {node: (sum(sizes[:i]), sizes[i]) for i, node in enumerate(nodes)}
+            if len(PREVIEW_PASSES) > 64:
+                PREVIEW_PASSES.pop(next(iter(PREVIEW_PASSES)))
 
 
 def admit(target, controls, sampling):

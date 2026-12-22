@@ -90,14 +90,14 @@ def _thin(keys: list[int]) -> list[int]:
     return ordered[1:-1:2] if len(ordered) > 2 else []
 
 
-def parse_binary(message: bytes) -> tuple[int, str | None, bytes, str | None] | None:
-    """Return ``(event, mime, image_bytes, prompt_id)`` or None if not a preview."""
+def parse_binary(message: bytes, *, with_node: bool = False) -> tuple | None:
+    """Decode the preview, optionally including its metadata node id."""
     if type(message) not in (bytes, bytearray) or len(message) < 8:
         return None
     event = struct.unpack(">I", message[:4])[0]
     if event == EVENT_PREVIEW_IMAGE:
         mime = FORMAT_MIME.get(struct.unpack(">I", message[4:8])[0])
-        return (event, mime, bytes(message[8:]), None) if mime else None
+        return (event, mime, bytes(message[8:]), None, *((None,) if with_node else ())) if mime else None
     if event == EVENT_PREVIEW_IMAGE_WITH_METADATA:
         length = struct.unpack(">I", message[4:8])[0]
         if length > 65_536 or 8 + length > len(message):
@@ -112,7 +112,8 @@ def parse_binary(message: bytes) -> tuple[int, str | None, bytes, str | None] | 
         prompt_id = metadata.get("prompt_id")
         if mime not in ("image/jpeg", "image/png"):
             return None
-        return event, mime, bytes(message[8 + length:]), prompt_id if type(prompt_id) is str else None
+        frame = event, mime, bytes(message[8 + length:]), prompt_id if type(prompt_id) is str else None
+        return (*frame, metadata.get("node_id")) if with_node else frame
     return None
 
 
@@ -122,7 +123,7 @@ class _Entry:
     __slots__ = ("state", "value", "maximum", "node", "frame", "mime", "frame_seq", "touched", "updated_at", "encoded",
                  "rev", "kj", "kj_image", "kj_mime", "sigmas", "deltas", "step_times", "progress_at",
                  "history", "history_bytes", "history_total", "history_wh", "persisted", "announced",
-                 "pass_steps", "kj_offset")
+                 "pass_steps", "kj_offset", "pass_nodes", "native_frame")
 
     def __init__(self) -> None:
         self.state: str = "waiting"
@@ -154,6 +155,7 @@ class _Entry:
         self.persisted: bool = False
         self.pass_steps: int | None = None
         self.kj_offset = 0
+        self.pass_nodes, self.native_frame = None, False
         # (rev, frame_seq, state) last handed to PreviewHub.on_change.
         self.announced: tuple[int, int, str] | None = None
 
@@ -332,7 +334,7 @@ class PreviewHub:
             self._early_timer.cancel()
             self._early_timer = None
 
-    def watch(self, prompt_id: str, *, pass_steps: int | None = None) -> None:
+    def watch(self, prompt_id: str, *, pass_steps: int | None = None, pass_nodes: dict[str, tuple[int, int]] | None = None) -> None:
         if type(prompt_id) is not str or not 1 <= len(prompt_id) <= 256:
             return
         self._expire()
@@ -340,7 +342,7 @@ class PreviewHub:
         if entry is None:
             entry = self._entries[prompt_id] = _Entry()
         if entry.pass_steps is None:
-            entry.pass_steps = pass_steps
+            entry.pass_steps, entry.pass_nodes = pass_steps, pass_nodes
         entry.touched = self._clock()
         self._entries.move_to_end(prompt_id)
         while len(self._entries) > MAX_WATCHED:
@@ -436,12 +438,14 @@ class PreviewHub:
 
     def _apply(self, message: Any, *, own_socket: bool, replay_for: str | None) -> None:
         if isinstance(message, (bytes, bytearray)):
-            parsed = parse_binary(message)
+            parsed = parse_binary(message, with_node=True)
             if parsed is None:
                 return
-            _event, mime, image, prompt_id = parsed
+            _event, mime, image, prompt_id, frame_node = parsed
             entry = self._entry(prompt_id if prompt_id is not None else self._current)
             if entry is None or entry.state in _TERMINAL or not image or len(image) > MAX_FRAME_BYTES:
+                return
+            if entry.kj is None and entry.pass_nodes and (not entry.native_frame or frame_node not in (None, entry.node)):
                 return
             entry.frame, entry.mime = image, mime
             entry.frame_seq += 1
@@ -488,8 +492,17 @@ class PreviewHub:
             if own_socket and terminal and any(pid == prompt_id for _, pid, _ in self._early):
                 self._hold_early(prompt_id, message)
             return
-        if kind == "progress":
+        native_passes = entry.kj is None and entry.pass_nodes and entry.pass_steps
+        # Metadata previews arrive after progress_state but before plain progress.
+        if native_passes and kind == "progress_state" and isinstance(nodes := data.get("nodes"), dict):
+            for node in entry.pass_nodes:
+                if isinstance(row := nodes.get(node), dict) and row.get("state") == "running":
+                    kind, data = "progress", {**row, "node": node}
+                    break
+        if kind == "progress" and (not native_passes or entry.state not in _TERMINAL):
             value, maximum = data.get("value"), data.get("max")
+            if native_passes:
+                frame_allowed, entry.native_frame = entry.native_frame, False
             if type(maximum) is int and maximum > KJ_MAX_STEPS:
                 # Not a sampler: e.g. the Qwen edit's prompt enhancer reports
                 # token progress (max 8192).  Running, but no step to show.
@@ -498,7 +511,20 @@ class PreviewHub:
                 return
             if type(value) is int and type(maximum) is int and 0 <= value <= maximum <= 1_000_000:
                 now = self._clock()
-                if entry.kj is None and entry.value is not None and value == entry.value + 1 and entry.progress_at is not None:
+                node = data.get("node")
+                if native_passes:
+                    offset, size = entry.pass_nodes.get(node, (0, 0)) if type(node) is str else (0, 0)
+                    if not size or maximum != size:
+                        return
+                    previous = entry.value or 0
+                    value += offset
+                    entry.native_frame = frame_allowed and node == entry.node and value == previous
+                    if not (offset <= previous < value and offset + maximum <= entry.pass_steps):
+                        return  # the previous pass must finish; an old node cannot move progress back
+                    elapsed = round((now - entry.progress_at) * 1000, 1) if entry.progress_at is not None else None
+                    entry.step_times.extend([None] * (value - previous - 1) + [elapsed if value == previous + 1 else None])
+                    maximum, entry.native_frame = entry.pass_steps, True
+                elif entry.kj is None and entry.value is not None and value == entry.value + 1 and entry.progress_at is not None:
                     # Without the preview node: step times from progress alone.
                     if len(entry.step_times) < KJ_MAX_STEPS:
                         entry.step_times.append(round((now - entry.progress_at) * 1000.0, 1))
@@ -506,11 +532,14 @@ class PreviewHub:
                     entry.progress_at = now
                     entry.rev += 1
                 entry.value, entry.maximum = value, maximum
-                node = data.get("node")
                 entry.node = node if type(node) is str and len(node) <= 64 else None
                 if entry.state not in _TERMINAL:
                     entry.state = "running"
         elif kind in ("execution_start", "executing", "execution_cached"):
+            if kind == "executing" and native_passes:
+                entry.native_frame = False
+                if entry.value is None and data.get("node") == next(iter(entry.pass_nodes)):
+                    entry.progress_at = self._clock()
             if kind == "executing" and data.get("node") is None:
                 self._finish(entry, "done")
             elif entry.state == "waiting":

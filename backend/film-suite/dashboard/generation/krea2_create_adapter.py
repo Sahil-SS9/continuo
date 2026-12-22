@@ -445,6 +445,8 @@ class Krea2CreateAdapter:
             return SubmitOutcome("malformed", reason="submission_unknown")
         if self.kj_preview:
             _remember_preview_node(prompt_id, preview_node)
+        from .image_sampling import remember_preview_passes
+        remember_preview_passes(prompt_id, compiled, snapshot["effective_input"])
         return SubmitOutcome("accepted", provider_prompt_id=prompt_id)
 
     async def _kj_preview_present(self) -> bool:

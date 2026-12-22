@@ -125,6 +125,29 @@ def test_the_live_route_answers_the_engines_own_frames():
     asyncio.run(workflow_routes.with_scene(run))
 
 
+def test_ordinary_catalog_submit_collects_history_without_a_live_read_and_finished_replay_does_not_watch():
+    async def run(scene):
+        hub = preview_tests._module().PreviewHub("ws://unused")
+        hub.ensure_started = lambda: None
+        with mock.patch.object(scene.api, "_IMAGE_PREVIEW_HUB", hub), mock.patch.object(hub, "watch", wraps=hub.watch) as watch:
+            body = workflow_routes.workflow_body()
+            endpoint = "/projects/image-producer/workflow-submit"
+            answer = (await scene.http.post(endpoint, json=body)).json()
+            job = answer["image_producer_job_id"]
+            pid = scene.engine.submits[0]["prompt_id"]
+            hub.handle(preview_tests.progress(pid, 1, 8))
+            hub.handle(_jpeg_frame())
+            assert (await _status(scene, job)).json()["state"] == "published"
+            steps = (await scene.http.get("/image/steps", params={"job": job, "scope": support.SCOPE})).json()
+            assert steps["source"] == "stored" and [f["step"] for f in steps["frames"]] == [1]
+            watch.assert_called_once_with(pid)
+            replay = (await scene.http.post(endpoint, json=body)).json()
+            assert replay["image_producer_job_id"] == job and replay["state"] == "published"
+            watch.assert_called_once_with(pid)
+            assert len(scene.engine.submits) == 1
+    asyncio.run(workflow_routes.with_scene(run))
+
+
 def test_a_model_without_a_picture_reads_no_preview_after_its_first_step():
     hub_module = preview_tests._module()
 

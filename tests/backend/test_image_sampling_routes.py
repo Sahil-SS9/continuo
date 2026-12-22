@@ -56,6 +56,19 @@ def test_catalog_submit_persists_settings_and_measured_history_is_separate():
                 job_id = answer.json()["image_producer_job_id"]
                 graph = scene.engine.submits[0]["graph"]
                 assert {n["inputs"]["sampler_name"] for n in graph.values() if n["class_type"] == "KSamplerSelect"} == {"er_sde", "lcm"}
+                from tests.backend.test_comfyui_preview import progress, preview_frame
+                hub = scene.api._IMAGE_PREVIEW_HUB
+                pid = scene.engine.submits[0]["prompt_id"]
+                nodes = [node for node, row in graph.items() if row["class_type"] == "SamplerCustomAdvanced"]
+                counts = []
+                for node in nodes:
+                    hub.handle(json.dumps({"type": "executing", "data": {"prompt_id": pid, "node": node}}))
+                    for step in (1, 2, 3):
+                        hub.handle(progress(pid, step, 3, node))
+                        hub.handle(preview_frame(bytes([step])))
+                        live = hub.live(pid)
+                        counts.append((live["step"], live["total"]))
+                assert counts == [(step, 6) for step in range(1, 7)]
                 again = await scene.http.post(endpoint, json=body)
                 assert again.json()["image_producer_job_id"] == job_id and len(scene.engine.submits) == 1
                 assert (await scene.http.post(endpoint, json={**body, "sigmas": [1, .8, .7, .5, .3, .1, 0]})).status_code == 409
@@ -66,6 +79,9 @@ def test_catalog_submit_persists_settings_and_measured_history_is_separate():
                 assert status["sampling"]["sampler_overridden"] and status["sampling"]["scheduler_overridden"]
                 steps = (await scene.http.get("/image/steps", params={"job": job_id, "scope": support.SCOPE})).json()
                 assert steps["sigmas"] == [] and steps["sampling"]["sigmas"] == CURVE
+                assert steps["source"] == "stored" and steps["total"] == 6
+                assert [frame["step"] for frame in steps["frames"]] == list(range(1, 7))
+                assert steps["deltas"] == [] and len(steps["step_times"]) == 6
                 job = scene.root.scratch_operations().producer_jobs().get_job(job_id)
                 assert job["schema"] == "studio.image-producer-job/2"
                 export = importlib.import_module(scene.api._image_contract_module().__package__ + ".image_export")

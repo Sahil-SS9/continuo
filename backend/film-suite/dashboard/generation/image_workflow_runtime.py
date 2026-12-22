@@ -54,6 +54,8 @@ class ImageWorkflowRuntime:
         pid = receipt.get("prompt_id") if isinstance(receipt, Mapping) else None
         if not isinstance(pid, str) or not pid or len(pid) > 256 or any(ord(ch) < 32 for ch in pid) or receipt.get("node_errors"):
             return {"kind": "malformed"}
+        from .image_sampling import remember_preview_passes
+        remember_preview_passes(pid, body["prompt"], request_snapshot["effective_input"])
         return {"kind": "accepted", "provider_prompt_id": pid}
 
     async def recover_submit(self, client_request_id, *, image_producer_job_id=None, request_snapshot_sha256=None):

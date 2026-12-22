@@ -153,6 +153,93 @@ class HubHistoryTests(unittest.TestCase):
                 self.assertLessEqual(len(frames), self.mod.HISTORY_MAX_FRAMES)
                 self.assertLessEqual(sum(frame["bytes"] for frame in frames), byte_limit)
 
+    def test_native_passes_use_global_numbers_and_ignore_unrelated_events(self) -> None:
+        hub = self.hub
+        hub.watch("p", pass_steps=4, pass_nodes={"1503": (0, 2), "1506": (2, 2)})
+
+        def start(node):
+            hub.handle(json.dumps({"type": "executing", "data": {"prompt_id": "p", "node": node}}))
+
+        def step(node, value, expected, elapsed=None, *, metadata=False):
+            frame_seq = hub.snapshot("p")["frame_seq"]
+            self.now[0] += .125
+            hub.handle(base.progress("p", value, 2, node))
+            hub.handle(base.preview_frame_with_metadata(bytes([value]), "p", node) if metadata
+                       else base.preview_frame(bytes([value])))
+            state = hub.live("p")
+            self.assertEqual((state["step"], state["total"]), (expected, 4))
+            self.assertEqual(state["frame_seq"], frame_seq + int(elapsed is not None))
+            self.assertEqual(hub.history("p")["frames"][-1]["step"], expected)
+            if elapsed is not None:
+                self.assertEqual(hub.history("p")["frames"][-1]["step_ms"], elapsed)
+
+        start("1503")
+        step("1503", 1, 1, 125)
+        step("1506", 1, 1)  # first pass has not completed
+        step("1503", 2, 2, 250)
+        step("1503", 1, 2)  # a restart of the same node is not a new pass
+        step("enhancer", 1, 2)  # even the right length does not make this a sampler
+        start("1506")
+        step("1506", 1, 3, 375, metadata=True)
+        frame_seq = hub.snapshot("p")["frame_seq"]
+        hub.handle(base.preview_frame_with_metadata(b"old", "p", "1503"))
+        self.assertEqual(hub.snapshot("p")["frame_seq"], frame_seq)
+        step("1503", 2, 3)  # late progress and its following frame do not overwrite step 3
+        step("1506", 2, 4, 250, metadata=True)
+        start("decoder")
+        step("decoder", 2, 4, metadata=True)
+        history = hub.history("p")
+        self.assertEqual(history["step_times"], [125, 250, 375, 250])
+        self.assertEqual([f["step"] for f in history["frames"]], [1, 2, 3, 4])
+        self.assertEqual((history["sigmas"], history["deltas"]), ([], []))
+
+    def test_native_frames_pair_with_progress_in_both_wire_orders(self) -> None:
+        for metadata in (True, False):
+            with self.subTest(metadata=metadata):
+                hub = self.mod.PreviewHub("ws://unused", clock=lambda: self.now[0])
+                hub.watch("p", pass_steps=4, pass_nodes={"1503": (0, 2), "1506": (2, 2)})
+                states = {}
+                for node in ("1503", "1506"):
+                    hub.handle(json.dumps({"type": "executing", "data": {"prompt_id": "p", "node": node}}))
+                    for step in (1, 2):
+                        self.now[0] += .125
+                        states[node] = {"state": "running", "value": step, "max": 2}
+                        hub.handle(json.dumps({"type": "progress_state", "data": {"prompt_id": "p", "nodes": states}}))
+                        frame = f"{node}/{step}".encode()
+                        if metadata:
+                            hub.handle(base.preview_frame_with_metadata(frame, "p", node))
+                        hub.handle(base.progress("p", step, 2, node))
+                        if not metadata:
+                            hub.handle(base.preview_frame(frame))
+                    states[node]["state"] = "finished"
+                history = hub.history("p")
+                self.assertIsNotNone(history)
+                self.assertEqual([(f["step"], base64.b64decode(f["image_b64"])) for f in history["frames"]],
+                                 [(1, b"1503/1"), (2, b"1503/2"), (3, b"1506/1"), (4, b"1506/2")])
+                self.assertEqual(history["step_times"], [125] * 4)
+
+    def test_native_passes_do_not_fill_missing_steps_or_time(self) -> None:
+        self.hub.watch("p", pass_steps=5, pass_nodes={"a": (0, 2), "b": (2, 2), "c": (4, 2)})
+        for node in ("a", "b", "c"):
+            self.hub.handle(base.progress("p", 2, 2, node))
+            self.hub.handle(base.preview_frame(b"image"))
+        history = self.hub.history("p")
+        self.assertEqual([f["step"] for f in history["frames"]], [2, 4])
+        self.assertEqual(history["step_times"], [None] * 4)
+        self.assertEqual(self.hub.live("p")["step"], 4)
+
+    def test_native_run_without_passes_keeps_legacy_numbering(self) -> None:
+        self.hub.watch("p")
+        counts = []
+        for node in ("a", "b"):
+            for step in (1, 2):
+                self.hub.handle(base.progress("p", step, 2, node))
+                self.hub.handle(base.preview_frame(b"image"))
+                live = self.hub.live("p")
+                counts.append((live["step"], live["total"]))
+        self.assertEqual(counts, [(1, 2), (2, 2)] * 2)
+        self.assertEqual([f["step"] for f in self.hub.history("p")["frames"]], [1, 2])
+
     def test_pending_history_outlives_expiry_and_watch_cap_until_persisted(self) -> None:
         self.hub.watch("keep")
         _feed(self.hub, "keep", 4)

@@ -48,7 +48,8 @@ def _image_preview_watch(job: Mapping[str, Any] | None) -> None:
             effective = ((job or {}).get("request_snapshot") or {}).get("effective_input") or {}
             passes = (effective.get("sampling") or {}).get("passes") or ()
             if len(passes) > 1:
-                hub.watch(prompt_id, pass_steps=sum(row["steps"] for row in passes))
+                hub.watch(prompt_id, pass_steps=sum(row["steps"] for row in passes),
+                          pass_nodes=_image_workflow_module().image_sampling.PREVIEW_PASSES.get(prompt_id))
             else:
                 hub.watch(prompt_id)
             hub.ensure_started()

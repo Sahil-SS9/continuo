@@ -49,8 +49,8 @@ def preview_frame(image: bytes, fmt: int = 1) -> bytes:
     return struct.pack(">I", 1) + struct.pack(">I", fmt) + image
 
 
-def preview_frame_with_metadata(image: bytes, prompt_id: str) -> bytes:
-    meta = json.dumps({"node_id": "38", "prompt_id": prompt_id, "image_type": "image/jpeg"}).encode()
+def preview_frame_with_metadata(image: bytes, prompt_id: str, node: str = "38") -> bytes:
+    meta = json.dumps({"node_id": node, "prompt_id": prompt_id, "image_type": "image/jpeg"}).encode()
     return struct.pack(">I", 4) + struct.pack(">I", len(meta)) + meta + image
 
 

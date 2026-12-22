@@ -848,6 +848,7 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
             mock.patch.object(client_module, "ComfyUIClient", Client),
             mock.patch.object(self.api._comfy_client_module, "ComfyUIClient", Client),
             mock.patch.object(self.api._comfy_client_module, "urlopen", engine.opener),
+            mock.patch.object(self.api._IMAGE_PREVIEW_HUB, "ensure_started", return_value=None),
         ]
         for p in self.patches:
             p.start()

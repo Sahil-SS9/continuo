@@ -174,7 +174,7 @@ async def image_workflow_submit(request: ImageWorkflowSubmitRequest) -> Any:
     URLs. Uploads occur only inside the adapter AFTER durable job admission.
     """
     workflow = _image_workflow_module()
-    if request.target_id not in workflow.entries():
+    if (catalog_entry := workflow.entries().get(request.target_id)) is None:
         return _edit_error(422, "target_unavailable", _unregistered_target(request.target_id))  # w45-s4 item 6
     request.controls = _canonical_image_controls(request.target_id, request.controls)  # w45-s1 item 3 (IMG-254)
     raw_sampling = request.sampling_fields()
@@ -281,7 +281,7 @@ async def image_workflow_submit(request: ImageWorkflowSubmitRequest) -> Any:
             member_job, place_answer = await _place_image_send(request, coordinator, member_key, member)  # for_place: the picture joins its place
             if member_job is None:
                 return place_answer
-            if sampling and "passes" in sampling:
+            if not catalog_entry[0].get("provider_group"):
                 _image_preview_watch(member_job)
             members.append((index, member["artist_input"]["seed"], member_job))
         job = members[0][2]
