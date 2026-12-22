@@ -82,19 +82,23 @@ Hermes uses the same project and the same job list as you. When it rewrites a sc
 shows the change with before and after, and Undo takes it back. Each edit from Hermes names the revision it read. If
 you changed the scene or the cut since then, the edit is refused and nothing is saved.
 
-## Changes in 1.2.10
+## Changes in 1.2.11
 
-- **Image (#44).** Image lists older jobs it cannot validate separately with the reason, without rewriting them.
-  A damaged job identity can still block Image.
-- **Model downloads (#49).** With ComfyUI on this computer, choose **Download** in the Image model picker for
-  missing files with a known source. Continuo checks the size and SHA-256 before placing each file. A stopped
-  download leaves a partial file for resuming. Hermes cannot start these downloads for you.
-- **Delete a take (#51).** A video take in use in a cut is protected. For an unused take, review the files in the
-  confirmation on the page, even when Hermes asks. Confirming moves the take and its eligible companion files to
-  the system trash. Undo in Cut does not restore those files.
-- **Audio.** Using an Effects result in Cut no longer replaces unrelated music just because the filenames match.
-- **Subtitles.** Quick changes to size and colour are saved in order. When you switch between copies of a project,
-  Continuo checks the open folder before saving subtitle edits or a new transcription.
+- **Long takes (#60).** A video take finishes and lands in the project with the window closed or hidden, and also after
+  a restart of Hermes.
+- **Jobs stay with their ComfyUI (#55).** A job is followed, fetched and stopped at the ComfyUI it was sent to, even if
+  you change the address meanwhile. A job you cancel while that ComfyUI is away is stopped there once it answers again.
+- **Opening a project (#62).** Previews of takes are kept on disk. A project you opened before shows them without reading
+  every take again.
+- **Stop for music and voice.** A waiting or running take has **Stop** in its row and in Jobs. Other work on that ComfyUI
+  goes on.
+- **Cut.** Right-click a song and choose **Replace sound file…** to change this one use of it; position, trim, level and
+  fades stay. **Use in Cut** leaves songs elsewhere in the cut alone.
+- **Controls per model.** Video and Image show the controls the chosen model uses. **Avoid** works in Qwen Image Edit.
+- **Model downloads (#49).** A download never replaces a file you have. A double click on **Download** no longer stops it.
+- **Image (#44).** Image names the reason when it sets a saved job aside.
+- **Scene and Remove** use the graphics card while ComfyUI is not running.
+- **Deliver.** An export with a speed ramp names the encoder your ffmpeg lacks.
 
 After updating, restart Hermes and the desktop app together so both use the same version of Continuo.
 
