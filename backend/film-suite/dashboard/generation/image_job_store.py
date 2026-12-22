@@ -31,7 +31,7 @@ except ImportError:  # pragma: no cover - repository tests install Hermes' root
 from .image_contract import (
     CAPABILITY_SHA256,
     GRAPH_SHA256,
-    IMAGE_PRODUCER_JOB_SCHEMA,
+    IMAGE_SAMPLING_JOB_SCHEMA,
     LEGAL_TRANSITIONS,
     PROVIDER_ID,
     STATES,
@@ -40,6 +40,7 @@ from .image_contract import (
     ImageRequest,
     ImageSchemaError,
     canonical_bytes,
+    image_producer_job_schema,
     sha256,
     snapshot_target_id,
     validate_job,
@@ -95,7 +96,7 @@ def unreadable_reason(code: str) -> str:
 
 def _later_job_schema(value: Any) -> bool:
     """The envelope names a later version of the job format than this version writes (studio.image-producer-job/<n>)."""
-    current = _LATER_JOB_SCHEMA_RE.fullmatch(IMAGE_PRODUCER_JOB_SCHEMA)
+    current = _LATER_JOB_SCHEMA_RE.fullmatch(IMAGE_SAMPLING_JOB_SCHEMA)
     match = _LATER_JOB_SCHEMA_RE.fullmatch(value) if type(value) is str else None
     return bool(match and current and int(match.group(1)) > int(current.group(1)))
 
@@ -953,7 +954,7 @@ class ImageProducerJobStore:
         })
         job_id = "imgjob_" + __import__("hashlib").sha256(identity).hexdigest()[:32]
         return {
-            "schema": IMAGE_PRODUCER_JOB_SCHEMA,
+            "schema": image_producer_job_schema(snapshot),
             "image_producer_job_id": job_id,
             "idempotency_key": idempotency_key,
             "client_request_id": client_request_id,

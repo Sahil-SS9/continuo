@@ -19,6 +19,10 @@ from typing import Any, Mapping
 
 IMAGE_CAPABILITY_SCHEMA = "studio.image-capability/1"
 IMAGE_PRODUCER_JOB_SCHEMA = "studio.image-producer-job/1"
+IMAGE_SAMPLING_JOB_SCHEMA = "studio.image-producer-job/2"
+IMAGE_SAMPLING_SCHEMA = "studio.image-sampling/1"
+# Part of the artifact reference format, not the producer job envelope version.
+ARTIFACT_REF_PRODUCER_JOB_SCHEMA = "studio.image-producer-job/1"
 IMAGE_ARTIFACT_SCHEMA = "studio.image-artifact-ref/2"
 IMAGE_STATE_SCHEMA = "studio.image-state/2"
 IMAGE_OPERATION_SCHEMA = "studio.image-producer-operation/1"
@@ -248,6 +252,32 @@ def earlier_create_pins() -> frozenset[tuple[str, str]]:
     return _CREATE_PIN_HISTORY[0]
 
 
+def normalize_sampling(sampling: Any, steps: int) -> dict[str, Any]:
+    from .h3_controls import normalize_passes, normalize_sigmas
+
+    if type(sampling) is not dict or not sampling or set(sampling) - {"passes", "sigmas"}:
+        raise ContractError("image-sampling-shape")
+    try:
+        return {"schema": IMAGE_SAMPLING_SCHEMA,
+                **({"passes": normalize_passes(sampling["passes"], steps)} if "passes" in sampling else {}),
+                **({"sigmas": normalize_sigmas(sampling["sigmas"], steps)} if "sigmas" in sampling else {})}
+    except ValueError as exc:
+        raise ContractError(str(exc)) from exc
+
+
+def stored_sampling(effective: Any) -> dict[str, Any] | None:
+    if type(effective) is not dict or "sampling" not in effective:
+        return None
+    sampling = effective["sampling"]
+    if type(sampling) is not dict or sampling.get("schema") != IMAGE_SAMPLING_SCHEMA:
+        raise ContractError("image-sampling-schema")
+    return {key: value for key, value in sampling.items() if key != "schema"}
+
+
+def image_producer_job_schema(snapshot: dict[str, Any]) -> str:
+    return IMAGE_SAMPLING_JOB_SCHEMA if "sampling" in snapshot["effective_input"] else IMAGE_PRODUCER_JOB_SCHEMA
+
+
 def build_snapshot(
     prompt: str,
     seed: int,
@@ -259,6 +289,7 @@ def build_snapshot(
     graph_hash: str = GRAPH_SHA256,
     render_spec: dict[str, Any] | None = None,
     *,
+    sampling: dict[str, Any] | None = None,
     check_files: bool = True,
     stored: bool = False,
 ) -> dict[str, Any]:
@@ -309,6 +340,7 @@ def build_snapshot(
             "denoise": 1,
             "batch": batch,
             **({"render_spec": copy.deepcopy(spec)} if render_spec is not None else {}),
+            **({"sampling": normalize_sampling(sampling, spec["steps"])} if sampling is not None else {}),
         },
         "context_basis": copy.deepcopy(basis),
         "attach_policy": copy.deepcopy(attach_policy),
@@ -430,6 +462,7 @@ def validate_snapshot(snapshot: dict[str, Any]) -> bytes:
         snapshot["context_basis"], snapshot["attach_policy"],
         snapshot["capability_manifest_sha256"], snapshot["api_graph_sha256"],
         snapshot["effective_input"].get("render_spec") if type(snapshot.get("effective_input")) is dict else None,
+        sampling=stored_sampling(snapshot["effective_input"]),
         check_files=False,  # w24-models: a stored job is read by shape and integrity, never against today's disk
         stored=True,  # and under the pin it was made with, when that pin is a recorded earlier one
     )
@@ -552,7 +585,7 @@ def validate_artifact_ref(ref: dict[str, Any]) -> dict[str, Any]:
     }
     if type(ref) is not dict or set(ref) != required:
         raise ContractError("artifact-ref-shape")
-    if ref["schema"] != IMAGE_ARTIFACT_SCHEMA or ref["origin"] != "generated" or ref["producer_job_schema"] != IMAGE_PRODUCER_JOB_SCHEMA:
+    if ref["schema"] != IMAGE_ARTIFACT_SCHEMA or ref["origin"] != "generated" or ref["producer_job_schema"] != ARTIFACT_REF_PRODUCER_JOB_SCHEMA:
         raise ContractError("artifact-ref-provenance")
     _id_value(ref["material_id"], "imgmat_", "material-id")
     _id_value(ref["producer_job_id"], "imgjob_", "producer-job-id")
@@ -778,12 +811,14 @@ def validate_job(job: dict[str, Any]) -> dict[str, Any]:
         raise ContractError("job-shape")
     if "sent_prompt" in job:
         _strict_str(job["sent_prompt"], "sent-prompt", 0, 16_384)
-    if job["schema"] != IMAGE_PRODUCER_JOB_SCHEMA:
+    if job["schema"] not in (IMAGE_PRODUCER_JOB_SCHEMA, IMAGE_SAMPLING_JOB_SCHEMA):
         raise ContractError("job-schema")
     _id_value(job["image_producer_job_id"], "imgjob_", "image-producer-job-id")
     _strict_token(job["idempotency_key"], "idempotency-key")
     _strict_token(job["client_request_id"], "client-request-id")
     snapshot_bytes = validate_snapshot(job["request_snapshot"])
+    if job["schema"] != image_producer_job_schema(job["request_snapshot"]):
+        raise ContractError("job-schema")
     identity = canonical_bytes({
         "idempotency_key": job["idempotency_key"],
         "request_snapshot": job["request_snapshot"],
@@ -1047,7 +1082,7 @@ def build_generated_artifact_ref(published_job: dict[str, Any]) -> dict[str, Any
         "material_id": artifact["material_id"],
         "origin": "generated",
         "producer_job_id": job["image_producer_job_id"],
-        "producer_job_schema": IMAGE_PRODUCER_JOB_SCHEMA,
+        "producer_job_schema": ARTIFACT_REF_PRODUCER_JOB_SCHEMA,
         "request_snapshot_sha256": job["request_snapshot_sha256"],
         "artifact_sha256": digest,
         "format": artifact["format"],
