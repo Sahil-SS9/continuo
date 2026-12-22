@@ -83,7 +83,13 @@ module.exports = PL => async ({ IM }) => {
   PL.step(on1.pressed === 'true' && on1.mask === 'tat-curve' && /^url\("data:image\/svg/.test(cur) && near(hA, 60) && near(hB, 200) && near(hG, 119) && near(hR, 83.5) && /^60 → 60$/.test(hA.read),
     'TAT hover: the curve graph marks the input of the pixel under the pointer (grey 60, 200, 119; red 204/51/51 = luma 83.5) within 1/255, by value and by its drawn x; readout in -> out; the stage shows the target cursor ' + JSON.stringify({ on1, cur: cur.slice(0, 30), hA, hB, hG, hR }))
   // Drag up 40 px on the grey-60 patch: exactly one point at input 60/255, output 100/255; one History row.
-  const dragUp = async (x, y, px) => { await P.mouse.move(...at(x, y)); await P.mouse.down(); const [sx, sy] = at(x, y); for (let k = 1; k <= 8; k++) await P.mouse.move(sx, sy - px * k / 8); await P.mouse.up(); await P.waitForTimeout(300) }
+  // The page reports its state 300 ms after the last change, so a pointer that stalls in mid-drag gets a value on the way
+  // reported too: read only once nothing new came for longer than that.
+  const settled = () => P.evaluate(async () => {
+    const now = () => JSON.stringify((window.__fake.bridge.state || {}).develop || null)
+    for (let i = 0, last = now(); i < 12; i += 1) { await new Promise(r => setTimeout(r, 700)); const next = now(); if (next === last) return; last = next }
+  })
+  const dragUp = async (x, y, px) => { await P.mouse.move(...at(x, y)); await P.mouse.down(); const [sx, sy] = at(x, y); for (let k = 1; k <= 8; k++) await P.mouse.move(sx, sy - px * k / 8); await P.mouse.up(); await settled() }
   const h1 = await st()
   await dragUp(90, 90, 40)
   await waitState((d, n) => d.curve && d.curve.master.length === 3 && d.history.at === n, h1.history.at + 1)

@@ -91,6 +91,8 @@ module.exports = PL => async () => {
     await page.click(`[data-testid="frame-bar"] [data-testid="frame-page-${id}"]`)
     await page.waitForFunction(id => (document.querySelector('[data-testid="film-suite-page"]') || { dataset: {} }).dataset.page === id, id, { timeout: 6000 }).catch(() => {})
     await page.waitForSelector(sel, { timeout: 15000 }).catch(() => {})
+    // Deliver's check writes its state into its header, and the header's text names that control here: measure once it answered.
+    await page.waitForFunction(() => { const v = document.querySelector('[data-testid="tl-deliver-check-value"]'); return !v || v.textContent !== 'checking' }, null, { timeout: 8000 }).catch(() => {})
     await stable()
   }
 
