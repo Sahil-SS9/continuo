@@ -55,6 +55,112 @@ def kj_step(step: int, total: int = 4, node: str = "500", step_ms: float = 3170.
         "fps": None, "audio": False, "audio_spec": None}})
 
 
+def _event(kind, prompt, **data):
+    return json.dumps({"type": kind, "data": {"prompt_id": prompt, **data}})
+
+
+class _ScriptSocket:
+    def __init__(self, messages):
+        self.messages = messages
+        self.delivered = asyncio.Event()
+        self.close = asyncio.Event()
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        pass
+
+    async def send(self, message):
+        pass
+
+    async def __aiter__(self):
+        for message in self.messages:
+            yield message
+        self.delivered.set()
+        await self.close.wait()
+
+
+class EarlyPreviewTests(unittest.IsolatedAsyncioTestCase):
+    async def start(self, messages, *, own=True, clock=None, **limits):
+        mod = base._module()
+        for key, value in limits.items():
+            setattr(mod, key, value)
+        socket = _ScriptSocket(messages)
+        client = mod.PREVIEW_CLIENT_ID if own else "another-client"
+        hub = mod.PreviewHub(f"ws://unused/ws?clientId={client}", connect=lambda _: socket,
+                             **({"clock": clock} if clock else {}))
+        self.addAsyncCleanup(hub.stop)
+        hub.ensure_started()
+        await asyncio.wait_for(socket.delivered.wait(), 2)
+        return hub, socket
+
+    async def test_cached_render_replays_measured_frames_in_order_for_exact_prompt(self):
+        hub, _ = await self.start([
+            kj_init(1),  # no prompt context yet
+            _event("execution_start", "own"), kj_init(2), kj_step(1, 2),
+            _event("execution_start", "unwatched"), kj_init(7),
+            _event("executing", "own", node="38"), kj_step(2, 2),
+            _event("execution_success", "own"), kj_init(9),
+        ])
+        self.assertIsNone(hub.history("own"))
+        self.assertIsNone(hub.history("unwatched"))
+        hub.watch("different")
+        self.assertIsNone(hub.history("different"))
+        hub.watch("own")
+        history = hub.history("own")
+        self.assertIsNotNone(history)
+        self.assertEqual(history["sigmas"], [1, .5, 0])
+        self.assertEqual([frame["step"] for frame in history["frames"]], [0, 1, 2])
+        self.assertTrue(history["done"])
+        self.assertIsNone(hub.live("own")["image_b64"])
+        hub.watch("own")
+        self.assertEqual(hub.history("own"), history)
+
+    async def test_other_client_cannot_buffer_even_with_the_same_prompt_id(self):
+        hub, _ = await self.start([_event("execution_start", "own"), kj_init(2)], own=False)
+        hub.watch("own")
+        self.assertIsNone(hub.history("own"))
+
+    async def test_explicit_foreign_client_cannot_supply_a_prompt_context_or_frame(self):
+        frame = json.loads(kj_init(2))
+        frame["data"]["client_id"] = "foreign"
+        hub, _ = await self.start([
+            _event("execution_start", "own", client_id="foreign"), kj_init(2),
+            _event("execution_start", "own"), json.dumps(frame),
+        ])
+        hub.watch("own")
+        self.assertIsNone(hub.history("own"))
+
+    async def test_early_buffer_evicts_by_count_and_bytes(self):
+        frame = kj_init(2)
+        for limits in ({"EARLY_MAX_EVENTS": 2}, {"EARLY_MAX_BYTES": 2 * len(frame.encode())}):
+            with self.subTest(limits=limits):
+                hub, _ = await self.start([m for pid in ("a", "b", "c")
+                                           for m in (_event("execution_start", pid), frame)], **limits)
+                hub.watch("a")
+                hub.watch("b")
+                hub.watch("c")
+                self.assertIsNone(hub.history("a"))
+                self.assertIsNotNone(hub.history("b"))
+                self.assertIsNotNone(hub.history("c"))
+
+    async def test_idle_early_buffer_expires_and_disconnected_buffer_is_discarded(self):
+        for disconnect in (False, True):
+            with self.subTest(disconnect=disconnect):
+                hub, socket = await self.start([_event("execution_start", "own"), kj_init(2)],
+                                                **({} if disconnect else {"EARLY_SECONDS": .01}))
+                if disconnect:
+                    socket.close.set()
+                for _ in range(100):
+                    if not hub._early:
+                        break
+                    await asyncio.sleep(.01)
+                self.assertFalse(hub._early)  # memory is freed without a later watch or message
+                hub.watch("own")
+                self.assertIsNone(hub.history("own"))
+
+
 class InsertionTests(unittest.IsolatedAsyncioTestCase):
     """The node goes in only when present; nothing else in the graph moves."""
 

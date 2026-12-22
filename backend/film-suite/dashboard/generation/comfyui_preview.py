@@ -5,9 +5,9 @@ One websocket connection for the whole plugin
 read only: the hub never sends anything except ComfyUI's documented
 ``feature_flags`` hello.  It keeps, per *watched* prompt id, the latest preview
 frame and the latest ``progress`` value - nothing else, bounded in count, size
-and age.  Prompts are watched only when the ledger names them (submit/preview
-routes resolve the prompt id from the owner-checked job), so frames of the
-artist's own ComfyUI runs that ComfyUI broadcasts are ignored.
+and age. Prompts are watched only when the ledger names them (submit/preview
+routes resolve the prompt id from the owner-checked job). KJ frames arriving
+before registration on our private socket are held briefly for that exact id.
 
 Wire formats (ComfyUI ``server.py``/``protocol.py``):
 - binary, event 1 ``PREVIEW_IMAGE``: ``>I event`` + ``>I format`` (1 JPEG,
@@ -34,7 +34,7 @@ import secrets
 import shutil
 import struct
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from datetime import datetime, timezone
 from pathlib import Path
 # Lane w47-q3: the one Windows file-sharing retry rule for replaced state files (studio_core/win_io.py, stdlib, by path).
@@ -43,6 +43,7 @@ _win_io_spec = _win_io_import.spec_from_file_location("film_suite_comfyui_previe
 _win_io = _win_io_import.module_from_spec(_win_io_spec)
 _win_io_spec.loader.exec_module(_win_io)
 from typing import Any, Callable
+from urllib.parse import parse_qs, urlsplit
 
 # w39-p2-tester item 4: the one configured ComfyUI address (generation/comfy_endpoint.py, loaded by path).
 import importlib.util as _endpoint_util
@@ -69,6 +70,9 @@ HISTORY_MAX_FRAMES = 64
 HISTORY_MAX_BYTES = 12 * 1024 * 1024
 HISTORY_HOLD_SECONDS = 1800.0
 HISTORY_HUB_MAX_BYTES = 128 * 1024 * 1024
+EARLY_MAX_EVENTS = 64
+EARLY_MAX_BYTES = 8 * 1024 * 1024
+EARLY_SECONDS = 5.0
 
 
 def history_keep_steps(total: int, limit: int = HISTORY_MAX_FRAMES) -> set[int]:
@@ -217,6 +221,9 @@ class PreviewHub:
         self._clock = clock
         self._backoff = backoff
         self._entries: "OrderedDict[str, _Entry]" = OrderedDict()
+        self._early: deque[tuple[float, str, bytes]] = deque()
+        self._early_bytes = 0
+        self._early_timer: asyncio.TimerHandle | None = None
         self._current: str | None = None
         self._task: asyncio.Task | None = None
         self._handled: str | None = None
@@ -285,18 +292,26 @@ class PreviewHub:
                 if opener is None:
                     raise ConnectionError("no valid ComfyUI address")
                 async with opener as socket:
+                    own_socket = parse_qs(urlsplit(self._opened_url or "").query).get("clientId") == [PREVIEW_CLIENT_ID]
                     self.connected = True
                     self.connects += 1
                     attempt = 0
                     await socket.send(json.dumps({"type": "feature_flags",
                                                   "data": {"supports_preview_metadata": True}}))
                     async for message in socket:
-                        self.handle(message)
+                        self.handle(message, _own_socket=own_socket)
             except asyncio.CancelledError:
                 self.connected = False
                 raise
             except Exception:  # noqa: BLE001 - ComfyUI off or dropped: retry later
                 pass
+            finally:
+                self._current = None
+                self._early.clear()
+                self._early_bytes = 0
+                if self._early_timer is not None:
+                    self._early_timer.cancel()
+                    self._early_timer = None
             self.connected = False
             delay = self._backoff[min(attempt, len(self._backoff) - 1)]
             attempt += 1
@@ -319,6 +334,52 @@ class PreviewHub:
                 self._entries.popitem(last=False)
             else:
                 del self._entries[victim]
+        # Audio workers can watch from a thread; the early-frame buffer belongs to the reader loop.
+        try:
+            on_reader_loop = self._task is not None and asyncio.get_running_loop() is self._task.get_loop()
+        except RuntimeError:
+            on_reader_loop = False
+        if on_reader_loop:
+            self._replay_early(prompt_id)
+
+    def _replay_early(self, prompt_id: str) -> None:
+        self._prune_early()
+        matching = []
+        for _ in range(len(self._early)):
+            expires, pid, raw = self._early.popleft()
+            if pid == prompt_id:
+                self._early_bytes -= len(raw)
+                matching.append(raw)
+            else:
+                self._early.append((expires, pid, raw))
+        for raw in matching:
+            self.handle(raw.decode("utf-8"), _replay_for=prompt_id)
+
+    def _prune_early(self) -> None:
+        now = self._clock()
+        while self._early and self._early[0][0] <= now:
+            self._early_bytes -= len(self._early.popleft()[2])
+
+    def _expire_early(self) -> None:
+        self._early_timer = None
+        self._prune_early()
+        if self._early:
+            self._early_timer = asyncio.get_running_loop().call_later(
+                max(0, self._early[0][0] - self._clock()), self._expire_early)
+
+    def _hold_early(self, prompt_id: Any, message: str) -> None:
+        if type(prompt_id) is not str or not 1 <= len(prompt_id) <= 256 or len(message) > EARLY_MAX_BYTES:
+            return
+        raw = message.encode("utf-8")
+        if len(raw) > EARLY_MAX_BYTES:
+            return
+        self._prune_early()
+        while self._early and (len(self._early) >= EARLY_MAX_EVENTS or self._early_bytes + len(raw) > EARLY_MAX_BYTES):
+            self._early_bytes -= len(self._early.popleft()[2])
+        self._early.append((self._clock() + EARLY_SECONDS, prompt_id, raw))
+        self._early_bytes += len(raw)
+        if self._early_timer is None:
+            self._early_timer = asyncio.get_running_loop().call_later(EARLY_SECONDS, self._expire_early)
 
     def _expire(self) -> None:
         now = self._clock()
@@ -338,10 +399,10 @@ class PreviewHub:
             self._handled = prompt_id
         return entry
 
-    def handle(self, message: Any) -> None:
+    def handle(self, message: Any, *, _own_socket: bool = False, _replay_for: str | None = None) -> None:
         """Apply one websocket message; foreign prompts are ignored."""
         self._handled = None
-        self._apply(message)
+        self._apply(message, own_socket=_own_socket, replay_for=_replay_for)
         prompt_id, callback = self._handled, self.on_change
         if prompt_id is None or callback is None:
             return
@@ -357,7 +418,7 @@ class PreviewHub:
         except Exception:  # noqa: BLE001 - a listener never breaks the reader
             pass
 
-    def _apply(self, message: Any) -> None:
+    def _apply(self, message: Any, *, own_socket: bool, replay_for: str | None) -> None:
         if isinstance(message, (bytes, bytearray)):
             parsed = parse_binary(message)
             if parsed is None:
@@ -382,18 +443,34 @@ class PreviewHub:
         if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
             return
         kind, data = payload.get("type"), payload["data"]
+        if own_socket and data.get("client_id", PREVIEW_CLIENT_ID) != PREVIEW_CLIENT_ID:
+            if kind in ("execution_start", "executing", "progress"):
+                self._current = None
+            return
         if kind == KJ_EVENT:
             # Sent by the preview node to our client id; it names its node,
             # not the prompt: it belongs to the prompt ComfyUI is executing.
-            entry = self._entry(self._current)
+            pid = replay_for if replay_for is not None else self._current
+            if data.get("prompt_id", pid) != pid:
+                return
+            entry = self._entry(pid)
             if entry is not None and entry.state not in _TERMINAL:
                 self._handle_kj(entry, data)
+            elif entry is None and own_socket and type(data.get("node_id")) is str and data["node_id"] in KJ_NODE_IDS:
+                self._hold_early(pid, message)
             return
         prompt_id = data.get("prompt_id")
-        if kind in ("execution_start", "executing", "progress") and type(prompt_id) is str:
+        terminal = (kind in ("execution_success", "execution_error", "execution_interrupted")
+                    or (kind == "executing" and data.get("node") is None))
+        if own_socket and terminal:
+            if prompt_id == self._current:
+                self._current = None
+        elif replay_for is None and kind in ("execution_start", "executing", "progress") and type(prompt_id) is str:
             self._current = prompt_id
         entry = self._entry(prompt_id)
         if entry is None:
+            if own_socket and terminal and any(pid == prompt_id for _, pid, _ in self._early):
+                self._hold_early(prompt_id, message)
             return
         if kind == "progress":
             value, maximum = data.get("value"), data.get("max")
