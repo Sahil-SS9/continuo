@@ -950,15 +950,15 @@
         "image_core/image_context_owners.py": "58612606de9b75f14bb66fb5445c414d277962bfb2850305e117aeb741961cfd",
         "image_core/image_store.py": "e1d95d7f39218f842661dd1dede375e14422ee4fbee1099ad1de2ccfcb755ab8",
         "image_core/preview_authority.py": "0a4d27f737b6ee37168535e15b7aa0001146c66a896c2c56fb2875cc404bc81a",
-        "image_core/receipt_key_enrollment.py": "d89d24cd62f135e6b3867d0054a48da22f6d1924021276c30f5cf038bcf15f8b",
+        "image_core/receipt_key_enrollment.py": "7d1b6ea42cf90779ed7e2e40d71041569b3c6200f1504a57c5e41cacdc328fe7",
         "legacy_plugin_migration.py": "21567f865b9fde6cad214d5c42a3ccbf3eff16a09a3282bb29f842e28f031bab",
         "local_path.py": "2e52ac56b9e95b3af1f4c3c7a20c9b2ffcf1f7d99124d98bd77f2653b6378485",
         "naming.py": "8fbe5637b5d7b3e09ba48b68586e7a6c24c90050dce9204ea42d98317959bfcf",
         "os_trash.py": "df765bc3b9442e9e6a32f8c81c748c48bd769b74ef7ad803719f92176df8f7ea",
-        "path_boundary.py": "c23b7a5ade0f8f607c44183a82b705742b3fa3b0cb856b97921ffe4a8766055f",
+        "path_boundary.py": "155060a028644076b4555ac92c7b390a198971d21e6bc956d0aee9bb94282abc",
         "posix_rename.py": "10cc2e1522979baf7b735c389ba3e89b0ae8c01f25dbdc2ea531d751cdef3b2d",
         "private_operations.py": "343a097df40f2fc645e0063707337ba71040da7777a209c3beb9ce62b2bc1401",
-        "project_store.py": "4151b8d0d1349cf976aea026792d96fd60bde2b2ed9f42227dd7e238e66c70f0",
+        "project_store.py": "582988421e6fdc6676a67bfb3c3f5a716b90076bc21d4d7c8b46d7f14c8db793",
         "refusal_text.py": "9e746fc769fe00e2d0a7ec9869e4bf93179b6b3ffe960b33f16946fdbbb82762",
         "win_io.py": "c1f62bb561d3b58c01789f54bfc92eb80104d793172d3759d5728f252640d159"
       }

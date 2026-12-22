@@ -329,9 +329,10 @@ def _ensure_private_directory(path: Path) -> None:
 def _prepare_profile_directories(paths: _Paths) -> None:
     # These are provisioning roots only.  The first protocol object mutation is
     # still the exclusive pending marker, after the profile lock is held.
-    _ensure_private_directory(paths.home)
-    _ensure_private_directory(paths.home / "plugin-data")
-    _ensure_private_directory(paths.data_dir)
+    try:
+        path_boundary.ensure_private_profile(paths.home, paths.data_dir)
+    except Exception:
+        _fail("image_state_unavailable")
     _ensure_private_directory(state_root(paths.home))
     _ensure_private_directory(paths.receipt_dir)
     if os.name != "nt":

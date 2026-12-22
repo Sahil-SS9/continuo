@@ -2750,13 +2750,22 @@ class NamedProjectLock:
             self.close()
 
 
+def ensure_private_profile(hermes_home: Path, data_dir: Path) -> None:
+    """Make the Hermes home, plugin-data and Continuo's own data folder private: the one place that does it.
+
+    The first two also hold the files of Hermes and of other plugins, so only the folders themselves are written.
+    """
+    ensure_private_node(hermes_home, directory=True, shared=True)
+    ensure_private_node(hermes_home / "plugin-data", directory=True, shared=True)
+    ensure_private_node(data_dir, directory=True)
+
+
 def _profile_paths(hermes_home: os.PathLike[str] | str) -> tuple[Path, Path]:
     home = _normalise_text_path(_path_text(hermes_home))
     _reject_reparse_components(home)
     data = state_root(home / "plugin-data")
     data.mkdir(parents=True, exist_ok=True)
-    for parent in (home, home / "plugin-data", data):
-        ensure_private_node(parent, directory=True)
+    ensure_private_profile(home, data)
     return data, data / "path-identity.key"
 
 
@@ -2868,9 +2877,7 @@ def profile_identity_key(
     try:
         with _profile_identity_lock(data_dir):
             if os.name == "nt":
-                ensure_private_node(profile_home, directory=True, shared=True)
-                ensure_private_node(profile_home / "plugin-data", directory=True, shared=True)
-                ensure_private_node(data_dir, directory=True)
+                ensure_private_profile(profile_home, data_dir)
             _reject_reparse_components(data_dir)
             if key_path.exists() or key_path.is_symlink():
                 return _read_profile_identity_key(key_path)
@@ -3686,6 +3693,7 @@ __all__ = [
     "consume_pinned_media",
     "create_junction",
     "ensure_private_node",
+    "ensure_private_profile",
     "pin_local_media",
     "profile_identity_key",
 ]

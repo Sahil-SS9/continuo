@@ -49,6 +49,7 @@ from .path_boundary import (
     _open_existing,
     _posix_linkat_empty_path,
     ensure_private_node,
+    ensure_private_profile,
     unlink_handle_bound,
     win_link_handle_no_replace,
 )
@@ -3636,9 +3637,7 @@ class RecentProjectStore:
 
     def _ensure_private_space(self) -> None:
         try:
-            ensure_private_node(self.boundary.hermes_home, directory=True)
-            ensure_private_node(self.boundary.hermes_home / "plugin-data", directory=True)
-            ensure_private_node(self.plugin_data_dir, directory=True)
+            ensure_private_profile(self.boundary.hermes_home, self.plugin_data_dir)
         except ProjectError:
             raise
         except (OSError, ValueError, TypeError):

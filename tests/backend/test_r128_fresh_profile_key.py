@@ -19,13 +19,14 @@ import json
 import os
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from tests.backend.helpers import ffmpeg_path, load_repository_plugin_api
+from tests.backend.helpers import ffmpeg_path, load_repository_plugin_api, repository_root
 from tests.backend.p5_prj_roots_fixture import approve_for_test
 from tests.backend.test_agent_route_tools import load_tools
 
@@ -266,6 +267,99 @@ class FreshProfileTakeAfterJobsListTests(unittest.TestCase):
         self.assertEqual(len(self.client.submit_bodies), 1)
         self.assertEqual((upscale["details"]["target_id"], upscale["details"]["status"], upscale["details"]["position"]),
                          ("relayvsr-video-upscale-v1", "waiting", 1), upscale)
+
+
+def _change_time(path: Path) -> int:
+    """NTFS change time, the value Hermes' file watcher sees; Python's stat does not carry it on Windows."""
+    import ctypes
+    import msvcrt
+
+    info = (ctypes.c_longlong * 5)()  # FILE_BASIC_INFO: creation, access, write, change, attributes
+    with path.open("rb") as handle:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetFileInformationByHandleEx.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+        if not kernel32.GetFileInformationByHandleEx(msvcrt.get_osfhandle(handle.fileno()), 0, info, ctypes.sizeof(info)):
+            raise ctypes.WinError(ctypes.get_last_error())
+    return info[3]
+
+
+# What the page asks for while it opens, then the click on Sample film, against the real routes of a process of its own.
+_FIRST_OPEN = """
+import json, sys
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from tests.backend.helpers import load_repository_plugin_api
+app = FastAPI()
+app.include_router(load_repository_plugin_api().router)
+client = TestClient(app)
+answers = {
+    "recent": client.get("/projects/recent"),
+    "feed": client.post("/media/feed", json={"schema": "studio.media-feed/1", "owner_scope": "film_owner:scratch"}),
+    "sample": client.post("/projects/sample/open", json={"parent": sys.argv[1]}),
+}
+print("ANSWERS " + json.dumps({name: [answer.status_code, answer.json()] for name, answer in answers.items()}))
+"""
+
+
+@unittest.skipUnless(os.name == "nt", "Windows passes a folder's rights on to every file below it")
+class FirstOpenLeavesTheHomeAloneTests(unittest.TestCase):
+    """Continuo makes its private folders in a fresh Hermes home and touches no file of anybody else in it.
+
+    Hermes loads a plugin again as soon as its plugin.js changes, the change time alone is enough. When the first page
+    call made the whole home private file by file, the page was loaded again under the artist's first click: Sample film
+    was copied and never opened. Each way in gets a home of its own, because the first one settles the rights for all.
+    """
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        self.home = self.base / "hermes-home"
+        self.others = [self.home / "desktop-plugins" / "film-suite" / "plugin.js", self.home / "cache" / "a.bin",
+                       self.home / "plugin-data" / "another-plugin" / "keep.bin"]
+        for file in self.others:
+            file.parent.mkdir(parents=True)
+            file.write_bytes(b"keep")
+        self.before = [_change_time(file) for file in self.others]
+
+    def assert_private_and_untouched(self) -> None:
+        boundary = _enrollment().path_boundary
+        for folder in (self.home, self.home / "plugin-data", self.home / "plugin-data" / "film-suite"):
+            self.assertTrue(boundary._verify_private_windows_acl(folder), f"{folder.name} is private")
+        changed = [file.relative_to(self.home).as_posix() for file, was in zip(self.others, self.before) if _change_time(file) != was]
+        self.assertEqual(changed, [], "files that are not Continuo's were rewritten")
+
+    def test_the_identity_key(self) -> None:
+        load_repository_plugin_api()
+        _enrollment().path_boundary.profile_identity_key(self.home)
+        self.assert_private_and_untouched()
+
+    def test_the_receipt_key_enrollment(self) -> None:
+        load_repository_plugin_api()
+        _enrollment().ReceiptKeyEnrollment.open(self.home)
+        self.assert_private_and_untouched()
+
+    def test_the_recent_projects(self) -> None:
+        load_repository_plugin_api()
+        store = importlib.import_module("film_suite_studio_core.project_store").RecentProjectStore(self.home)
+        store.plugin_data_dir.mkdir(parents=True, exist_ok=True)
+        store._ensure_private_space()
+        self.assert_private_and_untouched()
+
+    def test_the_page_opens_and_sample_film_is_clicked(self) -> None:
+        env = {**os.environ, "HERMES_HOME": str(self.home), "LOCALAPPDATA": str(self.base / "local"),
+               "FFMPEG_PATH": str(ffmpeg_path()), "FILM_SUITE_COMFY_NO_PROBE": "1", "PYTHONIOENCODING": "utf-8"}
+        (self.base / "local").mkdir()
+        run = subprocess.run([sys.executable, "-c", _FIRST_OPEN, str(self.base / "films")], cwd=repository_root(), env=env,
+                             capture_output=True, text=True, encoding="utf-8", timeout=180)
+        line = next((text for text in run.stdout.splitlines() if text.startswith("ANSWERS ")), None)
+        self.assertIsNotNone(line, run.stdout[-2000:] + run.stderr[-2000:])
+        answers = json.loads(line[len("ANSWERS "):])
+        self.assertEqual([status for status, _body in answers.values()], [200, 200, 200], answers)
+        self.assertEqual(answers["feed"][1]["sources"]["image"], "ok", answers["feed"])
+        self.assertNotIn("error", answers["sample"][1], answers["sample"])
+        load_repository_plugin_api()
+        self.assert_private_and_untouched()
 
 
 if __name__ == "__main__":
