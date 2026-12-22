@@ -717,6 +717,95 @@ class PaceTests(_Watch):
         self.assertFalse(thread.is_alive(), "the watcher outlives the plugin")
         self.assertEqual(self.state(second), ("queued", None))
 
+    def test_stop_waits_for_the_watchers_final_ledger_read(self) -> None:
+        reading, release = threading.Event(), threading.Event()
+        original = self.api._vt_open
+        readers = []
+
+        def hold_second_read(store):
+            readers.append(threading.current_thread())
+            if len(readers) == 2:
+                reading.set()
+                release.wait(5)
+            return original(store)
+
+        with mock.patch.object(self.api, "_vt_open", hold_second_read):
+            self.api._vt_watch_start()
+            try:
+                self.assertTrue(reading.wait(5), "the watcher did not recheck the empty ledger")
+                thread = readers[-1]
+                join = thread.join
+
+                def finish_read_then_join(timeout=None):
+                    release.set()
+                    join(timeout)
+
+                with mock.patch.object(thread, "join", finish_read_then_join):
+                    self.api._vq_stop(timeout=2)
+                    self.assertFalse(thread.is_alive(), "stop returned while the watcher was still reading")
+            finally:
+                release.set()
+                if readers:
+                    readers[0].join(5)
+
+    def test_a_start_during_the_final_empty_read_keeps_one_watcher(self) -> None:
+        reading, release = threading.Event(), threading.Event()
+        store = self.api._comfy_store()
+        original = self.api._vt_open
+        readers = []
+        job, project, prompt = "studio:" + "71" * 16, "prj_" + "72" * 16, "prompt-71"
+
+        def hold_second_snapshot(ledger):
+            rows = original(ledger)
+            readers.append(threading.current_thread())
+            if len(readers) == 2:
+                reading.set()
+                release.wait(5)
+            return rows
+
+        ops = SimpleNamespace(load_for_job=lambda row: "operation", recover_delivery_before_provider=lambda op, row: None,
+                              release_terminal_without_output=lambda op, state: None)
+        with mock.patch.object(self.api, "_vt_open", hold_second_snapshot), \
+                mock.patch.object(self.api, "_private_ops", return_value=ops):
+            self.api._vt_watch_start()
+            try:
+                self.assertTrue(reading.wait(5), "the watcher did not take its final empty snapshot")
+                self.project_take(job, project, prompt)
+                self.engine_says(prompt, "error")
+                self.api._vt_watch_start()
+                self.assertIs(self.watcher(), readers[0], "a second watcher started while the first was reading")
+            finally:
+                release.set()
+            def failed():
+                return store.get_scoped(studio_job_id=job, expected_project_id=project, field_present=True).state == "failed"
+
+            self.assertTrue(self.wait_for(failed, 5), "the take opened after the last snapshot was not followed")
+
+    def test_stop_times_out_during_a_read_and_can_be_called_by_the_watcher(self) -> None:
+        reading, release, stopped = threading.Event(), threading.Event(), threading.Event()
+        original = self.api._vt_open
+
+        def hold_read(store):
+            if not reading.is_set():
+                reading.set()
+                if release.wait(5):
+                    self.api._vq_stop()
+                    stopped.set()
+            return original(store)
+
+        with mock.patch.object(self.api, "_vt_open", hold_read):
+            self.api._vt_watch_start()
+            try:
+                self.assertTrue(reading.wait(5), "the watcher did not start reading")
+                thread = self.watcher()
+                self.api._vq_stop(timeout=0.05)
+                self.assertTrue(thread.is_alive(), "stop waited past its timeout for a blocked read")
+            finally:
+                release.set()
+            self.assertTrue(stopped.wait(5), "the watcher could not stop itself")
+            thread.join(5)
+            self.assertFalse(thread.is_alive())
+
     def test_a_take_opened_while_the_watcher_leaves_is_followed(self) -> None:
         job, prompt = self.lone_take("lt-race")
         self.forget()  # no watcher runs; the take is open
