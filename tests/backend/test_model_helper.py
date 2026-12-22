@@ -183,11 +183,17 @@ class ModelHelperServeTests(HelperCase):
                     self.assertEqual((ended.returncode, ended.stdout), (1, ""))
                     self.assertEqual(ended.stderr, f"Port {port} of 127.0.0.1 {why}; name another one with --port\n")
         for fault in (errno.EACCES, errno.EADDRNOTAVAIL):  # no right to it, or no such address: whatever else the system says
-            with self.subTest(errno.errorcode[fault]), mock.patch("http.server.HTTPServer.server_bind", side_effect=OSError(fault, "Said so")):
+            with self.subTest(errno.errorcode[fault]), mock.patch("socketserver.TCPServer.server_bind", side_effect=OSError(fault, "Said so")):
                 with self.assertRaises(SystemExit) as caught:
                     self.serve()
                 self.assertEqual(str(caught.exception), "Port 0 of 127.0.0.1 cannot be used (Said so); name another one with --port")
         self.serve()  # each of them left the state folder's lock free
+
+    def test_serve_looks_up_no_name_for_its_own_address(self) -> None:
+        # Python's HTTPServer asks the system for the name of the address it listens on. That can take many seconds on a
+        # Mac, and serve would say nothing until then.
+        with mock.patch("socket.getfqdn", side_effect=AssertionError("serve looked up a name")):
+            self.serve()
 
     def test_a_path_or_name_the_outputs_encoding_does_not_have_is_shown_by_its_code_and_ends_nothing(self) -> None:
         # The output in a file has the code page on Windows, and a print of another character raises there. On Linux a name
@@ -208,7 +214,10 @@ class ModelHelperServeTests(HelperCase):
                     process = subprocess.Popen([*command, "serve", "--models", str(models), "--state", str(state), "--port", "0"],
                                                stdout=out, stderr=subprocess.STDOUT, env=env)
                 try:
-                    self.wait_until(lambda: re.search(rb"Ctrl\+C ends it|Error", log.read_bytes()))
+                    try:
+                        self.wait_until(lambda: re.search(rb"Ctrl\+C ends it|Error", log.read_bytes()))
+                    except AssertionError as exc:
+                        raise AssertionError(f"serve said {log.read_bytes()!r}, exit code {process.poll()}") from exc
                     self.assertNotIn(b"Error", log.read_bytes())
                     self.port = int(re.search(rb"listens  127\.0\.0\.1:([0-9]+)", log.read_bytes())[1])
                     self.client(key=key)
