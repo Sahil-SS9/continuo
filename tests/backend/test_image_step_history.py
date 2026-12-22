@@ -262,6 +262,19 @@ class HubHistoryTests(unittest.TestCase):
                                  [(step, bytes([step])) for step in range(1, total + 1)])
                 self.assertEqual((history["sigmas"], history["deltas"]), ([], []))
 
+    def test_a_node_that_counts_again_after_its_last_step_shows_every_round(self) -> None:
+        """A node may run its progress once per tile or chunk; only a step inside a round never goes back."""
+        self.hub.watch("p")
+        counts = []
+        for _ in range(3):
+            for step in (1, 2, 3):
+                self.hub.handle(json.dumps({"type": "progress_state", "data": {"prompt_id": "p", "nodes": {
+                    "38": {"state": "running", "value": step, "max": 3}}}}))
+                self.hub.handle(base.progress("p", step, 3))
+                live = self.hub.live("p")
+                counts.append((live["step"], live["total"]))
+        self.assertEqual(counts, [(1, 3), (2, 3), (3, 3)] * 3)
+
     def test_ordinary_metadata_pairs_only_with_the_matching_prompt_and_node(self) -> None:
         hub = self.hub
         for pid in ("ours", "other"):

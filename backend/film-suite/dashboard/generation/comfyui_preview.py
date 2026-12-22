@@ -533,7 +533,7 @@ class PreviewHub:
                     if not (offset <= previous < value and offset + maximum <= entry.pass_steps):
                         return  # the previous pass must finish; an old node cannot move progress back
                     maximum = entry.pass_steps
-                elif entry.kj is None and node == entry.node and maximum == entry.maximum and value < previous:
+                elif entry.kj is None and node == entry.node and maximum == entry.maximum and value < previous < maximum:
                     entry.native_frame = False
                     return
                 if entry.kj is None and value > previous and len(entry.step_times) < KJ_MAX_STEPS:
