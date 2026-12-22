@@ -182,7 +182,7 @@ jobs:
       - name: core tier
         env:
           CI_SCRATCH: ${{ runner.temp }}/continuo
-        run: bash ci/run-tier.sh "core"
+        run: bash ci/run-tier.sh "core" --durations=15
 
   macos:
     name: macos (core)

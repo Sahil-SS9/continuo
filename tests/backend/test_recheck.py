@@ -182,8 +182,9 @@ process.exitCode = Number(!ok)
     evidence = tmp_path / "red"
 
     def cli(*args):
+        # The limit is only for a call that hangs: one call starts dozens of processes, slow on hosted Windows machines.
         return subprocess.run([sys.executable, str(REPO / "scripts/recheck.py"), *map(str, args)],
-                              cwd=repo, capture_output=True, text=True, timeout=30,
+                              cwd=repo, capture_output=True, text=True, timeout=120,
                               env={**os.environ, "RECHECK_BASH": BASH, "NODE_EXE": shutil.which("node")})
 
     result = cli("record", "--target", base, "--out", evidence, "--scratch", tmp_path, "--ui-gate")
