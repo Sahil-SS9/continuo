@@ -78,6 +78,7 @@ class GmiRouteTests(unittest.TestCase):
         gmi_logger.setLevel(logging.DEBUG)
         self.addCleanup(gmi_logger.setLevel, self._old_level)
         self.receipts: list = []
+        self.addCleanup(api._vq_stop)
 
     def _reset(self) -> None:
         self.api._comfy_job_store.close()

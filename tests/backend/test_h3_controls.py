@@ -443,6 +443,7 @@ class H3ControlsRouteTests(unittest.TestCase):
         patcher = mock.patch.object(self.api, "_comfy_static_health", side_effect=ready)
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.addCleanup(self.api._vq_stop)
 
     def _submit(self, args, crid, target=FRAMES, basename="take.mp4"):
         return asyncio.run(self.api.submit(self.api.SubmitRequest(

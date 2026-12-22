@@ -190,6 +190,7 @@ class FreshProfileTakeAfterJobsListTests(unittest.TestCase):
 
         self.patch(api, "_vsr_ram_free", side_effect=ram)
         self.handlers = load_tools().handlers_for(api)
+        self.addCleanup(api._vq_stop)
 
     def _clip_bytes(self) -> bytes:
         clip = self.root / "source.mp4"
