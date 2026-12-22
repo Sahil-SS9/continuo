@@ -512,6 +512,7 @@ class ComfyLifecycleRouteTests(unittest.TestCase):
         )
         self.addCleanup(self.api._comfy_job_store.close)
         self.addCleanup(self._reset_comfy_store)
+        self.addCleanup(self.api._vq_stop)  # the watcher of open takes holds the store: it ends before the folder goes
         self.submit_bodies: list[dict] = []
         self.submit_result: dict = {"prompt_id": "comfy-p-1", "number": 1, "node_errors": []}
         self.history_result: dict = {}
@@ -1179,6 +1180,7 @@ class ManagedMediaRouteTests(unittest.TestCase):
         )
         self.addCleanup(self.api._comfy_job_store.close)
         self.addCleanup(self._reset_comfy_store)
+        self.addCleanup(self.api._vq_stop)  # the watcher of open takes holds the store: it ends before the folder goes
         self.events: list[tuple] = []
         self.raw_path = str(Path(self.temp_dir.name) / "opening.png")
         self.pinned = type(
