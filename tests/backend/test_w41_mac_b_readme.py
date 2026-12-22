@@ -1,8 +1,9 @@
 """w41-mac-b item 3 (PR #2 by @ShawnCRMer, 5caa4d8): the README's macOS section says only what is known.
 
 Known: a contributor ran Continuo on macOS 26 on an M4 Pro (Sample film to Deliver, the engines, one image model through
-ComfyUI). Not run there: the Continuo pane inside Hermes Desktop, video, the larger image models. No sentence may claim
-more; the thanks line names both pull requests.
+ComfyUI) and 1.2.10 inside Hermes Desktop (issue #88: every page, playing the cut, typing and undo in Script). Not run
+there: moving a clip by hand, video, the larger image models. No sentence may claim more; the thanks line names both pull
+requests.
 """
 from __future__ import annotations
 
@@ -32,9 +33,10 @@ def test_platform_row_names_macos_as_run_by_a_contributor_and_links_the_section(
 
 def test_macos_section_states_what_ran_and_what_did_not():
     flat = " ".join(_section(_template()).split())
-    for known in ("macOS 26", "M4 Pro", "Sample film", "Deliver", "one image model through ComfyUI"):
+    for known in ("macOS 26", "M4 Pro", "Sample film", "Deliver", "one image model through ComfyUI",
+                  "Inside Hermes Desktop, version 1.2.10 opened the Sample film"):
         assert known in flat, known
-    for unrun in ("Continuo pane inside Hermes Desktop", "video", "larger image models"):
+    for unrun in ("moving a clip by hand", "video", "larger image models"):
         assert re.search(r"[Nn]ot run[^.]*" + re.escape(unrun) + r"|" + re.escape(unrun) + r"[^.]*not (been )?run", flat), unrun
     for claim in ("Apple Silicon Macs run the whole suite", "fully supported", "tested on macOS"):
         assert claim.lower() not in flat.lower(), claim

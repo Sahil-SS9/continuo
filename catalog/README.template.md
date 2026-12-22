@@ -123,9 +123,10 @@ After updating, restart Hermes and the desktop app together so both use the same
 ### macOS
 
 A contributor ran Continuo on macOS 26.5 on an Apple M4 Pro: the Sample film from Script to Deliver, beat tracking, object
-removal, speech detection and one image model through ComfyUI; song and scene analysis on short synthetic files, called without the app. Not run on a Mac so far:
-the Continuo pane inside Hermes Desktop, video, the larger image models, and song or scene analysis on real material. Reports
-are welcome, see [Feedback](#feedback).
+removal, speech detection and one image model through ComfyUI; song and scene analysis on short synthetic files, called
+without the app. Inside Hermes Desktop, version 1.2.10 opened the Sample film, showed every page, played the cut and took
+typing and undo in Script. Not run on a Mac so far: moving a clip by hand in Cut, video, the larger image models, and song
+or scene analysis on real material. Reports are welcome, see [Feedback](#feedback).
 
 - **ffmpeg:** `brew install ffmpeg`.
 - The optional Beat, Song and Scene installers need `uv` on `PATH`. On macOS, run `brew install uv` or use [Astral’s installer](https://docs.astral.sh/uv/getting-started/installation/).
@@ -143,7 +144,8 @@ are welcome, see [Feedback](#feedback).
   `FILM_SUITE_COMFY_ROOT` overrides the setting.
 - **GPU line** in Jobs shows the Apple GPU and the unified memory in use.
 - **Shortcuts:** labels show ⌘ where Windows shows Ctrl, and the Script page's own keys (focus, undo a scene move,
-  save a synopsis, paste Fountain) answer to ⌘. Find stays Ctrl+H. Not tried inside Hermes Desktop on a Mac.
+  save a synopsis, paste Fountain) answer to ⌘. Find and replace has no working shortcut on a Mac yet, although Script lists
+  Ctrl+H: that deletes the character before the cursor there. Open it from the command palette.
 
 ### Steps
 
