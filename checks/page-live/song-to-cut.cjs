@@ -150,9 +150,9 @@ module.exports = PL => async () => {
     const n = await page.evaluate(() => window.__p12a.applies.length)
     if (ok) await page.click(SH + '[data-testid="aud-use-in-cut"]')
     const sent = ok && await page.waitForFunction(k => window.__p12a.applies.length > k || document.querySelector('[data-slot="shoot"] [data-testid="aud-use-note"]'), n, { timeout: 8000 }).then(() => true, () => false)
-    const ap = await page.evaluate(k => window.__p12a.applies.slice(k).map(a => ({ label: a.label, ops: a.ops.map(o => ({ op: o.op, clips: o.clips, role: o.role, in: o.clip && o.clip.source_in_frame, dur: o.clip && o.clip.duration_frames })) })), n)
+    const ap = await page.evaluate(k => window.__p12a.applies.slice(k).map(a => ({ label: a.label, ops: a.ops.map(o => ({ op: o.op, clips: o.clips, role: o.role, track: o.track, in: o.clip && o.clip.source_in_frame, dur: o.clip && o.clip.duration_frames })) })), n)
     const note = await page.evaluate(s => (document.querySelector(s + '[data-testid="aud-use-note"]') || {}).textContent || '', SH)
-    PL.step(sent && ap.length === 1 && ap[0].ops.length === 2 && ap[0].ops[0].op === 'delete' && JSON.stringify(ap[0].ops[0].clips) === '["a1"]' && ap[0].ops[1].op === 'place_audio' && ap[0].ops[1].role === 'music' && ap[0].ops[1].in === 0 && ap[0].ops[1].dur === 720 && /^Replace /.test(ap[0].label) && !note,
+    PL.step(sent && ap.length === 1 && ap[0].ops.length === 2 && ap[0].ops[0].op === 'delete' && JSON.stringify(ap[0].ops[0].clips) === '["a1"]' && ap[0].ops[1].op === 'place_audio' && /* the track the old clip was on, not any music track: place_audio takes track or role, never both */ ap[0].ops[1].track === 'A1' && ap[0].ops[1].role === undefined && ap[0].ops[1].in === 0 && ap[0].ops[1].dur === 720 && /^Replace /.test(ap[0].label) && !note,
       `W20-3 1600: Use in Cut with the same song already on A1 replaces it in one apply (${JSON.stringify(ap)}), no refusal ("${note}")`)
   }
   // W20-4 (AUD-010; Logic's cycle area / Resolve's ruler IN-OUT): a drag that starts INSIDE a set IN-OUT on the ruler

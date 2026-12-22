@@ -71330,9 +71330,10 @@ function markResent(jobs) {
   if (!map.size) return jobs;
   return jobs.map((job) => job && job.state === "failed" && job.module === "shoot" && map.has(job.jobId) ? { ...job, resentBy: map.get(job.jobId) || "pending" } : job);
 }
-var filmSuiteJobsQuery = (ownerScope, contextEpoch2) => ({
-  queryKey: [ID, "film-suite", "jobs", ownerScope, contextEpoch2],
+var filmSuiteJobsQuery = (ownerScope) => ({
+  queryKey: [ID, "film-suite", "jobs", ownerScope],
   queryFn: async () => {
+    const contextEpoch2 = $shootContext.get()?.contextEpoch;
     const payload = await rest("/jobs/list", {
       method: "POST",
       body: { schema: "studio.jobs-list/1", owner_scope: ownerScope },
@@ -71343,14 +71344,15 @@ var filmSuiteJobsQuery = (ownerScope, contextEpoch2) => ({
     }
     return {
       jobs: payload.jobs.map(normalizeListedJob).filter(Boolean),
+      contextEpoch: contextEpoch2,
       imageUnreadable: payload.image_unreadable ?? (payload.sources?.image === "ok" ? null : void 0),
       sources: payload.sources && typeof payload.sources === "object" ? payload.sources : {}
     };
   }
 });
-function useFilmSuiteJobs(ownerScope, { visible = true, busy: busy2 = false, contextEpoch: contextEpoch2 = 0 } = {}) {
+function useFilmSuiteJobs(ownerScope, { visible = true, busy: busy2 = false } = {}) {
   const every = usePollInterval(FILM_SUITE_JOBS_POLL_MS, FILM_SUITE_JOBS_SAFETY_MS, { visible, busy: busy2 });
-  const query = useQuery3({ ...filmSuiteJobsQuery(ownerScope, contextEpoch2), refetchInterval: every == null ? false : every, enabled: Boolean(rest) });
+  const query = useQuery3({ ...filmSuiteJobsQuery(ownerScope), refetchInterval: every == null ? false : every, enabled: Boolean(rest) });
   const refetch = query.refetch;
   usePluginEvent("jobs.changed", (payload) => {
     if (payload.owner_scope && payload.owner_scope !== ownerScope) return;
@@ -135568,7 +135570,8 @@ function FilmSuiteWorkspace({ startOpen, chooser, decision, windowId }) {
     hasItem: (id) => Boolean(id) && feed.items.some((entry2) => entry2.id === id)
   };
   usePluginEventsSession();
-  const jobsQuery = useFilmSuiteJobs(ownerScope, { visible: !startOpen, contextEpoch: context?.contextEpoch });
+  const jobsQuery = useFilmSuiteJobs(ownerScope, { visible: !startOpen });
+  const imageUnreadable = jobsQuery.data?.contextEpoch === context?.contextEpoch ? jobsQuery.data?.imageUnreadable : void 0;
   const frameJobs = useValue48($frameJobs) || {};
   const listedJobs = jobsQuery.data ? markResent(jobsQuery.data.jobs) : [];
   const ownExport = new Set(Object.values(frameJobs).filter((j) => j && j.module === "export").map((j) => j.jobId));
@@ -135758,7 +135761,7 @@ function FilmSuiteWorkspace({ startOpen, chooser, decision, windowId }) {
             "data-testid": "film-suite-module",
             children: [
               mounted.script ? jsx188("div", { className: "fsp-slot", hidden: module !== "script", "data-slot": "script", children: jsx188(ScriptPage, { project, query: scriptQuery, onOpenProject: changeProject, visible: !startOpen && !inMedia && module === "script" }) }) : null,
-              mounted.image ? jsx188("div", { className: "fsp-slot", hidden: module !== "image", "data-slot": "image", children: jsx188(FilmSuiteImageModule, { visible: !startOpen && !inMedia && module === "image", jobsImageUnreadable: jobsQuery.data?.imageUnreadable, onOpenLarge: openLarge, onUseInShoot: openingFrame, onOpenMedia: () => openMedia(null), onOpenJobs: () => setJobsOpen(true), onWakeShoot: wakeShoot }) }) : null,
+              mounted.image ? jsx188("div", { className: "fsp-slot", hidden: module !== "image", "data-slot": "image", children: jsx188(FilmSuiteImageModule, { visible: !startOpen && !inMedia && module === "image", jobsImageUnreadable: imageUnreadable, onOpenLarge: openLarge, onUseInShoot: openingFrame, onOpenMedia: () => openMedia(null), onOpenJobs: () => setJobsOpen(true), onWakeShoot: wakeShoot }) }) : null,
               mounted.shoot ? jsx188("div", { className: "fsp-slot", hidden: !shootSideOf(module), "data-slot": "shoot", children: jsx188(ShootPane, { tabRequest: shootTab, suite: shootSuite }) }) : null,
               mounted.timeline ? jsx188("div", { className: "fsp-slot", hidden: module !== "timeline", "data-slot": "timeline", children: jsx188(FilmSuiteTimelineModule, { visible: !startOpen && !inMedia && module === "timeline", project, ownerScope, onOpenMedia: (id, opts) => openMedia(id || null, opts), onOpenProject: changeProject }, project ? project.project_id : "none") }) : null
             ]

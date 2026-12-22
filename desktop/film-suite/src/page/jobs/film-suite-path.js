@@ -2,7 +2,7 @@
 import { elapsedClock, shootTakeOf } from "../../shared/api/jobs/normalize-status.js";
 import { usePluginEvent, usePollInterval } from "../../shared/api/plugin-events.js";
 import { rest } from "../../shared/api/runtime.js";
-import { $shootTakeLabels } from "../../shared/api/state.js";
+import { $shootContext, $shootTakeLabels } from "../../shared/api/state.js";
 import { ID } from "../../shared/util/constants.js";
 import { useEffect, useState } from "../../shared/util/react.js";
 import { shootWorkState } from "../../shoot/workbench.js";
@@ -145,9 +145,12 @@ function markResent(jobs) {
   return jobs.map(job => (job && job.state === 'failed' && job.module === 'shoot' && map.has(job.jobId) ? { ...job, resentBy: map.get(job.jobId) || 'pending' } : job))
 }
 
-const filmSuiteJobsQuery = (ownerScope, contextEpoch) => ({
-    queryKey: [ID, 'film-suite', 'jobs', ownerScope, contextEpoch],
+// One list per owner scope, shared by every reader: Video and its History only read this cache, so a key that names
+// more than the scope leaves them without Hermes' takes. The answer carries the opening it was asked in instead.
+const filmSuiteJobsQuery = ownerScope => ({
+    queryKey: [ID, 'film-suite', 'jobs', ownerScope],
     queryFn: async () => {
+      const contextEpoch = $shootContext.get()?.contextEpoch
       const payload = await rest('/jobs/list', {
         method: 'POST',
         body: { schema: 'studio.jobs-list/1', owner_scope: ownerScope },
@@ -158,15 +161,16 @@ const filmSuiteJobsQuery = (ownerScope, contextEpoch) => ({
       }
       return {
         jobs: payload.jobs.map(normalizeListedJob).filter(Boolean),
+        contextEpoch,
         imageUnreadable: payload.image_unreadable ?? (payload.sources?.image === 'ok' ? null : undefined),
         sources: payload.sources && typeof payload.sources === 'object' ? payload.sources : {}
       }
     }
 })
 
-function useFilmSuiteJobs(ownerScope, { visible = true, busy = false, contextEpoch = 0 } = {}) {
+function useFilmSuiteJobs(ownerScope, { visible = true, busy = false } = {}) {
   const every = usePollInterval(FILM_SUITE_JOBS_POLL_MS, FILM_SUITE_JOBS_SAFETY_MS, { visible, busy })
-  const query = useQuery({ ...filmSuiteJobsQuery(ownerScope, contextEpoch), refetchInterval: every == null ? false : every, enabled: Boolean(rest) })
+  const query = useQuery({ ...filmSuiteJobsQuery(ownerScope), refetchInterval: every == null ? false : every, enabled: Boolean(rest) })
   const refetch = query.refetch
   usePluginEvent('jobs.changed', payload => {
     if (payload.owner_scope && payload.owner_scope !== ownerScope) return

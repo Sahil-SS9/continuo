@@ -416,8 +416,9 @@ function FilmSuiteWorkspace({ startOpen, chooser, decision, windowId }) {
 
   // Weg A1: the page holds the push subscription and asks /events/ping once.
   usePluginEventsSession()
+  const jobsQuery = useFilmSuiteJobs(ownerScope, { visible: !startOpen })
   // A fresh opening owns its Image status, not the cached list from an earlier opening of the same project.
-  const jobsQuery = useFilmSuiteJobs(ownerScope, { visible: !startOpen, contextEpoch: context?.contextEpoch })
+  const imageUnreadable = jobsQuery.data?.contextEpoch === context?.contextEpoch ? jobsQuery.data?.imageUnreadable : undefined
   // Jobs of every kind: the ledger's (Image, Video) plus the ones this window runs that the
   // ledger does not hold (the Cut's export, the Audio analysis).
   const frameJobs = useValue($frameJobs) || {}
@@ -631,7 +632,7 @@ function FilmSuiteWorkspace({ startOpen, chooser, decision, windowId }) {
               ? jsx('div', { className: 'fsp-slot', hidden: module !== 'script', 'data-slot': 'script', children: jsx(ScriptPage, { project, query: scriptQuery, onOpenProject: changeProject, visible: !startOpen && !inMedia && module === 'script' }) })
               : null,
             mounted.image
-              ? jsx('div', { className: 'fsp-slot', hidden: module !== 'image', 'data-slot': 'image', children: jsx(FilmSuiteImageModule, { visible: !startOpen && !inMedia && module === 'image', jobsImageUnreadable: jobsQuery.data?.imageUnreadable, onOpenLarge: openLarge, onUseInShoot: openingFrame, onOpenMedia: () => openMedia(null), onOpenJobs: () => setJobsOpen(true), onWakeShoot: wakeShoot }) })
+              ? jsx('div', { className: 'fsp-slot', hidden: module !== 'image', 'data-slot': 'image', children: jsx(FilmSuiteImageModule, { visible: !startOpen && !inMedia && module === 'image', jobsImageUnreadable: imageUnreadable, onOpenLarge: openLarge, onUseInShoot: openingFrame, onOpenMedia: () => openMedia(null), onOpenJobs: () => setJobsOpen(true), onWakeShoot: wakeShoot }) })
               : null,
             mounted.shoot
               ? jsx('div', { className: 'fsp-slot', hidden: !shootSideOf(module), 'data-slot': 'shoot', children: jsx(ShootPane, { tabRequest: shootTab, suite: shootSuite }) })

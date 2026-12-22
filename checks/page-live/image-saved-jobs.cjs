@@ -24,13 +24,14 @@ module.exports = PL => async () => {
       if (url === '/projects/recent') return { projects }
       if (url === '/projects/open-recent') {
         const project = projects.find(p => p.project_id === opts.body.project_id)
-        const withNotice = project === projects[0] && S.savedJobsMode !== 'clear'
+        const withNotice = project === projects[0] && S.savedJobsMode !== 'clear' && S.savedJobsMode !== 'held'
         return { project, shoot: { revision: 1, state: {} },
           ...(withNotice ? { modules: { image: { state: 'available', unreadable_jobs: one } } } : {}) }
       }
       const answer = await prev(url, opts)
       if (url !== '/jobs/list' || opts.body.owner_scope !== 'film_owner:' + projects[0].project_id) return answer
       if (S.savedJobsMode === 'pending') return { ...answer, sources: { ...answer.sources, image: 'unavailable' } }
+      if (S.savedJobsMode === 'held') return new Promise(done => { S.releaseSavedJobs = () => done(answer) })
       S.savedJobsReads += 1
       return S.savedJobsMode === 'clear' ? answer : { ...answer, image_unreadable: { total: 21, jobs } }
     }
@@ -80,7 +81,13 @@ module.exports = PL => async () => {
   const capped = await page.waitForSelector(notice, { timeout: 3000 }).then(checkNotice, () => ({}))
   await switchTo('South pier', second)
   const switched = await page.locator(notice).count()
-  PL.step(good(opening) && good(folded) && good(narrow) && good(capped) && recovered && recoveredEnabled && switched === 0,
-    'Image saved jobs: one quiet line, no exact total when capped, Generate available; clears on recovery and switch ' +
-    JSON.stringify({ opening, folded, narrow, capped, recovered, recoveredEnabled, switched }))
+  // Opened again with nothing set aside, before any new jobs read answers: the list kept from the earlier opening
+  // must not bring the line back.
+  await page.evaluate(() => { window.__fake.savedJobsMode = 'held' })
+  await switchTo('North pier', first)
+  const reopened = await page.locator(notice).count()
+  await page.evaluate(() => { const s = window.__fake; s.savedJobsMode = 'clear'; if (s.releaseSavedJobs) s.releaseSavedJobs() })
+  PL.step(good(opening) && good(folded) && good(narrow) && good(capped) && recovered && recoveredEnabled && switched === 0 && reopened === 0,
+    'Image saved jobs: one quiet line, no exact total when capped, Generate available; clears on recovery, switch and reopening ' +
+    JSON.stringify({ opening, folded, narrow, capped, recovered, recoveredEnabled, switched, reopened }))
 }

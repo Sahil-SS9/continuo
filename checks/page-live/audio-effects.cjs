@@ -177,7 +177,7 @@ module.exports = PL => async () => {
         const clip = (id, hash) => ({ id, type: 'clip', label: 'long-song.wav', source: { kind: 'media', ref: 'file:' + hash.repeat(64) } })
         C.items = [clip('dry1', 'd'), clip('foreign', 'e')]
         window.fakeRest = async (url, opts = {}) => {
-          if (url === '/projects/timeline/read') return { revision: 7, state: { active: 't1', timelines: [{ id: 't1', rate: { num: 24, den: 1 }, tracks: [{ kind: 'audio', role: 'music', items: C.items }] }] } }
+          if (url === '/projects/timeline/read') return { revision: 7, state: { active: 't1', timelines: [{ id: 't1', rate: { num: 24, den: 1 }, tracks: [{ id: 'A1', kind: 'audio', role: 'music', items: C.items }] }] } }
           if (url === '/projects/timeline/audio/add') { C.calls.push({ url, body: opts.body }); return { audio: [{ ref: 'file:' + 'f'.repeat(64), samples: 48000 * 32, sample_rate: 48000, channels: 2, name: 'fx.flac' }] } }
           if (url === '/projects/timeline/apply') { C.calls.push({ url, body: opts.body }); return { error: { code: 'timeline_conflict' } } }
           return prev(url, opts)
@@ -193,7 +193,7 @@ module.exports = PL => async () => {
       const apply = cut.find(c => c.url === '/projects/timeline/apply')
       const ops = apply ? apply.body.ops : []
       PL.step(opts.includes('fx:Effects · big-room') && mediaAfter === mediaBefore + 1 && cut[0] && cut[0].body.paths[0] === 'C:/music/output/Effects/Harbour_audio_free_1 · long-song.flac'
-        && ops.length === 2 && ops[0].op === 'delete' && JSON.stringify(ops[0].clips) === '["dry1"]' && ops[1].op === 'place_audio' && ops[1].clip.source.ref === 'file:' + 'f'.repeat(64) && ops[1].role === 'music',
+        && ops.length === 2 && ops[0].op === 'delete' && JSON.stringify(ops[0].clips) === '["dry1"]' && ops[1].op === 'place_audio' && ops[1].clip.source.ref === 'file:' + 'f'.repeat(64) && /* the dry song's own track: place_audio takes track or role, never both */ ops[1].track === 'A1' && ops[1].role === undefined,
         `AE Use in Cut: "Effects · big-room" adds the result to Media and puts it in the dry song's place in one apply ${JSON.stringify({ opts, ops: ops.map(o => o.op) })}`)
       PL.step(cut.length === 2 && apply.body.expected_revision === 7, 'AE Use in Cut: one registration and one revision-checked apply')
       // Only a namesake at frame zero: let placement report the collision, never delete it first.
