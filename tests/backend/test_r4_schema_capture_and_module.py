@@ -169,7 +169,8 @@ class CaptureScriptTests(unittest.TestCase):
         script = _script()
         generation = ROOT / "backend" / "film-suite" / "dashboard" / "generation"
         with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / "h3_controls.py").write_bytes((generation / "h3_controls.py").read_bytes())
+            for name in ("h3_controls.py", "sampling_controls.py"):  # the controls read their shared rules beside them
+                (Path(folder) / name).write_bytes((generation / name).read_bytes())
             (Path(folder) / "listed_adapter.py").write_text('REQUIRED_CLASSES = ("ZZOnlyListed", "ZZAlsoListed")\n', encoding="utf-8")
             (Path(folder) / "built_adapter.py").write_text(
                 'def compile(g):\n    g["9"] = {"class_type": "ZZOnlyBuilt", "inputs": {}}\n', encoding="utf-8")

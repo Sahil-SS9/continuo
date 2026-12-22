@@ -116,7 +116,7 @@ async def image_workflow_health(request: ImageWorkflowHealthRequest) -> Any:
     runtime_module = importlib.import_module(_image_contract_module().__package__ + ".image_workflow_runtime")
     client_module = importlib.import_module(_image_contract_module().__package__ + ".comfyui_client")
     try:
-        health = await runtime_module.ImageWorkflowRuntime(client_module.ComfyUIClient(), None, None).health(compiled, sampling=sampling)
+        health = await runtime_module.ImageWorkflowRuntime(client_module.ComfyUIClient(), None, None).health(compiled, **({"sampling": sampling} if sampling else {}))
         # w45-s1 item 2: the one readiness answer; availability says whether the engine running now takes the job.
         if health.get("state") == "unreachable":
             return {**health, "target_id": request.target_id}
