@@ -22,13 +22,14 @@ class ImageWorkflowRuntime:
         self.client, self.jobs, self.reader = client, jobs, reader
 
     def _body(self, job):
-        request = job["request_snapshot"]["effective_input"]["workflow"]
+        effective = job["request_snapshot"]["effective_input"]
+        request = effective["workflow"]
         adapter = workflow.compiler(request["target_id"])
         identity = {"provider_id": c.PROVIDER_ID, "image_producer_job_id": job["image_producer_job_id"],
                     "client_request_id": job["provider"]["client_request_id"], "target_id": request["target_id"],
                     "request_snapshot_sha256": job["request_snapshot_sha256"],
                     "capability_manifest_sha256": job["capability_manifest_sha256"], "api_graph_sha256": job["api_graph_sha256"]}
-        return adapter, {"prompt": run.compile_request(adapter, request), "client_id": job["provider"]["client_request_id"], "extra_data": {"studio": identity}}
+        return adapter, {"prompt": run.compile_request(adapter, request, effective.get("sampling")), "client_id": job["provider"]["client_request_id"], "extra_data": {"studio": identity}}
 
     async def health(self, request):
         """w45-s1 item 2: the one readiness answer (image_readiness.image_target_readiness), always asked fresh."""

@@ -208,13 +208,19 @@ def strip(request: Mapping[str, Any]) -> tuple[dict[str, Any], list[dict[str, An
     return base, [dict(item) for item in request.get("loras") or []]
 
 
-def compile_request(adapter: Any, request: Mapping[str, Any]) -> dict[str, Any]:
+def compile_request(adapter: Any, request: Mapping[str, Any], sampling: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """The adapter's pinned graph for the request, plus the LoRA chain."""
     base, loras = strip(request)
     if "loras" in request and not loras:
         raise RunError("invalid_loras", "An empty LoRA list is sent as no list")
+    target = request["target_id"]
+    if sampling is not None:
+        from . import image_sampling
+        image_sampling.admit(target, request["controls"], sampling)
     graph = adapter.compile(base)
-    return apply_loras(graph, request["target_id"], normalize_loras(loras)) if loras else graph
+    if loras:
+        graph = apply_loras(graph, target, normalize_loras(loras))
+    return image_sampling.apply(graph, target, sampling) if sampling is not None else graph
 
 
 def lora_health(graph: Mapping[str, Any], object_info: Mapping[str, Any]) -> list[str]:

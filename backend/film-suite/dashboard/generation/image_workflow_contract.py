@@ -2,7 +2,7 @@
 from __future__ import annotations
 import copy
 from . import image_contract as c, model_catalog
-from . import image_workflow_run as run
+from . import image_sampling, image_workflow_run as run
 from importlib import import_module
 
 
@@ -51,8 +51,12 @@ def build_snapshot(request, owned_references, basis, policy):
         if not loras or loras != request["loras"]:
             raise c.ContractError("workflow-loras-invalid")
         effective["loras"] = loras
+    sampling = None
+    if "sampling" in request:
+        image_sampling.admit(target, values, request["sampling"])
+        sampling = c.normalize_sampling(request["sampling"], values["steps"])
     adapter = compiler(target)
-    run.compile_request(adapter, effective)
+    run.compile_request(adapter, effective, sampling)
     width, height = adapter.output_size(run.strip(effective)[0], owned_references)
     c._strict_int(width, "width", 16, c.MAX_DIMENSION, 8)
     c._strict_int(height, "height", 16, c.MAX_DIMENSION, 8)
@@ -61,14 +65,15 @@ def build_snapshot(request, owned_references, basis, policy):
     c.validate_basis(basis); c.validate_policy(policy)
     return {"operation": "workflow_edit" if desc["capabilities"]["edit"] else "workflow_create", "target_id": target,
             "artist_input": {"prompt": request["prompt"], "seed": values.get("seed", 0), "width": width, "height": height},
-            "effective_input": {"workflow": effective, "owned_references": copy.deepcopy(owned_references), "output": copy.deepcopy(desc["output"])},
+            "effective_input": {"workflow": effective, "owned_references": copy.deepcopy(owned_references), "output": copy.deepcopy(desc["output"]),
+                                **({"sampling": sampling} if sampling else {})},
             "context_basis": copy.deepcopy(basis), "attach_policy": copy.deepcopy(policy),
             "capability_manifest_sha256": entry["manifest_sha256"], "api_graph_sha256": entry["api_sha256"]}
 
 
 def validate_snapshot(snapshot):
     effective = snapshot["effective_input"]
-    if type(effective) is not dict or set(effective) != {"workflow", "owned_references", "output"}:
+    if type(effective) is not dict or set(effective) - {"sampling"} != {"workflow", "owned_references", "output"}:
         raise c.ContractError("workflow-effective-shape")
     refs = effective["owned_references"]
     if type(refs) is not list or len(refs) > 16:
@@ -81,12 +86,15 @@ def validate_snapshot(snapshot):
         c._strict_int(ref["width"], "reference-width", 1, c.MAX_DIMENSION)
         c._strict_int(ref["height"], "reference-height", 1, c.MAX_DIMENSION)
     request = effective["workflow"]
+    sampling = c.stored_sampling(effective)
+    if sampling is not None:
+        request = {**request, "sampling": sampling}
     rebuilt = build_snapshot(request, refs, snapshot["context_basis"], snapshot["attach_policy"])
     raw = c.canonical_bytes(snapshot)
     if raw == c.canonical_bytes(rebuilt):
         return raw
     pin = _pin_pair(snapshot)
-    if pin == _pin_pair(rebuilt) or not _historical_shape(snapshot, rebuilt):
+    if sampling is not None or pin == _pin_pair(rebuilt) or not _historical_shape(snapshot, rebuilt):
         raise c.ContractError("workflow-snapshot-mismatch")
     # A historical job is checked by structure and against its own pin, not today's derived values.
     if pin not in pin_history().get(snapshot["target_id"], ()):

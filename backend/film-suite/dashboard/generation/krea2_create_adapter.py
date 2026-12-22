@@ -124,12 +124,12 @@ _PREVIEW_NODES: "OrderedDict[str, str | None]" = OrderedDict()
 def insert_live_preview(graph: Mapping[str, Any]) -> dict[str, Any]:
     """Return a copy of ``graph`` with the preview node before the sampler.
 
-    Only node ``LIVE_PREVIEW_NODE_ID`` is added and only ``/38/inputs/model``
-    is re-pointed at it; every other byte of the graph stays as compiled.
+    The default graph repoints just the sampler; an overridden graph also
+    repoints its scheduler so the guider and scheduler keep the same model.
     """
     compiled = copy.deepcopy(dict(graph))
     sampler = compiled.get("38")
-    if LIVE_PREVIEW_NODE_ID in compiled or not isinstance(sampler, dict) or sampler.get("class_type") != "KSampler":
+    if LIVE_PREVIEW_NODE_ID in compiled or not isinstance(sampler, dict) or sampler.get("class_type") not in ("KSampler", "CFGGuider"):
         raise Krea2AdapterError("live preview insertion point changed")
     model_from = sampler.get("inputs", {}).get("model")
     if not (isinstance(model_from, list) and len(model_from) == 2 and isinstance(model_from[0], str)):
@@ -137,6 +137,10 @@ def insert_live_preview(graph: Mapping[str, Any]) -> dict[str, Any]:
     compiled[LIVE_PREVIEW_NODE_ID] = {"class_type": LIVE_PREVIEW_NODE_CLASS,
                                       "inputs": {"model": list(model_from), **LIVE_PREVIEW_NODE_INPUTS}}
     sampler["inputs"]["model"] = [LIVE_PREVIEW_NODE_ID, 0]
+    if sampler["class_type"] == "CFGGuider":
+        for node in compiled.values():
+            if node["class_type"] == "BasicScheduler" and node["inputs"].get("model") == model_from:
+                node["inputs"]["model"] = [LIVE_PREVIEW_NODE_ID, 0]
     return compiled
 
 
@@ -308,7 +312,11 @@ class Krea2CreateAdapter:
         _set_pointer(compiled, _MUTABLE_POINTERS["height"], artist["height"])
         spec = snapshot["effective_input"].get("render_spec")
         if spec is not None:
-            return self.compile_render_spec(spec, artist["prompt"], source=source)
+            compiled = self.compile_render_spec(spec, artist["prompt"], source=source)
+        sampling = snapshot["effective_input"].get("sampling")
+        if sampling is not None:
+            from .image_sampling import apply
+            return apply(compiled, TARGET_ID, sampling)
         return compiled
 
     def compile_render_spec(self, spec: Mapping[str, Any], prompt: str, *, source: Mapping[str, Any] | None = None,
