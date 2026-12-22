@@ -350,7 +350,7 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
             clock[0] += 2.5
         live = hub.live(own)
         self.assertEqual((live["source"], live["step"], live["total"], live["image_b64"]), ("progress", 4, 8, None))
-        self.assertEqual(live["step_times"], [2500.0, 2500.0, 2500.0])
+        self.assertEqual(live["step_times"], [None, 2500.0, 2500.0, 2500.0])  # the first step had no observed start
         self.assertEqual(live["eta_ms"], 10000.0)
         self.assertEqual(live["state"], "no_preview")
 

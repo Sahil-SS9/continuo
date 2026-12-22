@@ -123,7 +123,7 @@ class _Entry:
     __slots__ = ("state", "value", "maximum", "node", "frame", "mime", "frame_seq", "touched", "updated_at", "encoded",
                  "rev", "kj", "kj_image", "kj_mime", "sigmas", "deltas", "step_times", "progress_at",
                  "history", "history_bytes", "history_total", "history_wh", "persisted", "announced",
-                 "pass_steps", "kj_offset", "pass_nodes", "native_frame")
+                 "pass_steps", "kj_offset", "pass_nodes", "native_frame", "sampler_start")
 
     def __init__(self) -> None:
         self.state: str = "waiting"
@@ -155,7 +155,7 @@ class _Entry:
         self.persisted: bool = False
         self.pass_steps: int | None = None
         self.kj_offset = 0
-        self.pass_nodes, self.native_frame = None, False
+        self.pass_nodes, self.native_frame, self.sampler_start = None, False, None
         # (rev, frame_seq, state) last handed to PreviewHub.on_change.
         self.announced: tuple[int, int, str] | None = None
 
@@ -230,6 +230,7 @@ class PreviewHub:
         self._early_bytes = 0
         self._early_timer: asyncio.TimerHandle | None = None
         self._current: str | None = None
+        self._progress_state: tuple[str, dict] | None = None
         self._task: asyncio.Task | None = None
         self._handled: str | None = None
         # Weg A1: called as on_change(prompt_id, rev, state) after a message
@@ -327,7 +328,7 @@ class PreviewHub:
 
     # -- bookkeeping -------------------------------------------------------
     def _reset_socket_state(self) -> None:
-        self._current = None
+        self._current = self._progress_state = None
         self._early.clear()
         self._early_bytes = 0
         if self._early_timer is not None:
@@ -436,7 +437,8 @@ class PreviewHub:
         except Exception:  # noqa: BLE001 - a listener never breaks the reader
             pass
 
-    def _apply(self, message: Any, *, own_socket: bool, replay_for: str | None) -> None:
+    def _apply(self, message: Any, *, own_socket: bool, replay_for: str | None, decoded: bool = False) -> None:
+        pending, self._progress_state = self._progress_state, None
         if isinstance(message, (bytes, bytearray)):
             parsed = parse_binary(message, with_node=True)
             if parsed is None:
@@ -445,8 +447,20 @@ class PreviewHub:
             entry = self._entry(prompt_id if prompt_id is not None else self._current)
             if entry is None or entry.state in _TERMINAL or not image or len(image) > MAX_FRAME_BYTES:
                 return
-            if entry.kj is None and entry.pass_nodes and (not entry.native_frame or frame_node not in (None, entry.node)):
-                return
+            if entry.kj is None:
+                # The metadata frame follows its progress_state, not its plain progress.
+                if pending and isinstance(frame_node, str):
+                    row = pending[1].get(frame_node) if prompt_id == pending[0] else None
+                    if not isinstance(row, dict) or row.get("state") != "running":
+                        return
+                    value, maximum = row.get("value"), row.get("max")
+                    if type(value) is not int or type(maximum) is not int or not 1 <= value <= maximum <= KJ_MAX_STEPS:
+                        return
+                    self._apply({"type": "progress", "data": {**row, "prompt_id": prompt_id, "node": frame_node}},
+                                own_socket=own_socket, replay_for=replay_for, decoded=True)
+                if ((entry.node is not None and frame_node not in (None, entry.node))
+                        or ((entry.pass_nodes or entry.value is not None) and not entry.native_frame)):
+                    return
             entry.frame, entry.mime = image, mime
             entry.frame_seq += 1
             entry.encoded = None
@@ -457,7 +471,7 @@ class PreviewHub:
                              None, None, entry.step_times[-1] if entry.step_times else None)
             return
         try:
-            payload = json.loads(message) if isinstance(message, str) else None
+            payload = message if decoded else (json.loads(message) if isinstance(message, str) else None)
         except ValueError:
             return
         if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
@@ -493,17 +507,14 @@ class PreviewHub:
                 self._hold_early(prompt_id, message)
             return
         native_passes = entry.kj is None and entry.pass_nodes and entry.pass_steps
-        # Metadata previews arrive after progress_state but before plain progress.
-        if native_passes and kind == "progress_state" and isinstance(nodes := data.get("nodes"), dict):
-            for node in entry.pass_nodes:
-                if isinstance(row := nodes.get(node), dict) and row.get("state") == "running":
-                    kind, data = "progress", {**row, "node": node}
-                    break
+        if entry.kj is None and kind == "progress_state" and isinstance(nodes := data.get("nodes"), dict):
+            self._progress_state = (prompt_id, nodes)
         if kind == "progress" and (not native_passes or entry.state not in _TERMINAL):
             value, maximum = data.get("value"), data.get("max")
             if native_passes:
                 frame_allowed, entry.native_frame = entry.native_frame, False
             if type(maximum) is int and maximum > KJ_MAX_STEPS:
+                entry.native_frame = False
                 # Not a sampler: e.g. the Qwen edit's prompt enhancer reports
                 # token progress (max 8192).  Running, but no step to show.
                 if entry.state not in _TERMINAL:
@@ -512,34 +523,37 @@ class PreviewHub:
             if type(value) is int and type(maximum) is int and 0 <= value <= maximum <= 1_000_000:
                 now = self._clock()
                 node = data.get("node")
+                previous = entry.value or 0
                 if native_passes:
                     offset, size = entry.pass_nodes.get(node, (0, 0)) if type(node) is str else (0, 0)
                     if not size or maximum != size:
                         return
-                    previous = entry.value or 0
                     value += offset
                     entry.native_frame = frame_allowed and node == entry.node and value == previous
                     if not (offset <= previous < value and offset + maximum <= entry.pass_steps):
                         return  # the previous pass must finish; an old node cannot move progress back
-                    elapsed = round((now - entry.progress_at) * 1000, 1) if entry.progress_at is not None else None
-                    entry.step_times.extend([None] * (value - previous - 1) + [elapsed if value == previous + 1 else None])
-                    maximum, entry.native_frame = entry.pass_steps, True
-                elif entry.kj is None and entry.value is not None and value == entry.value + 1 and entry.progress_at is not None:
-                    # Without the preview node: step times from progress alone.
-                    if len(entry.step_times) < KJ_MAX_STEPS:
-                        entry.step_times.append(round((now - entry.progress_at) * 1000.0, 1))
-                if entry.value != value:
+                    maximum = entry.pass_steps
+                elif entry.kj is None and node == entry.node and maximum == entry.maximum and value < previous:
+                    entry.native_frame = False
+                    return
+                if entry.kj is None and value > previous and len(entry.step_times) < KJ_MAX_STEPS:
+                    start = entry.progress_at
+                    if entry.value is None and entry.sampler_start and node == entry.sampler_start[0]:
+                        start = entry.sampler_start[1]
+                    elapsed = round((now - start) * 1000, 1) if value == previous + 1 and start is not None else None
+                    entry.step_times.extend(([None] * (value - previous - 1) + [elapsed])[:KJ_MAX_STEPS - len(entry.step_times)])
+                if entry.value != value or (entry.kj is None and entry.node != node):
                     entry.progress_at = now
                     entry.rev += 1
-                entry.value, entry.maximum = value, maximum
+                entry.value, entry.maximum, entry.native_frame = value, maximum, True
                 entry.node = node if type(node) is str and len(node) <= 64 else None
                 if entry.state not in _TERMINAL:
                     entry.state = "running"
         elif kind in ("execution_start", "executing", "execution_cached"):
-            if kind == "executing" and native_passes:
+            if kind == "executing" and entry.kj is None:
                 entry.native_frame = False
-                if entry.value is None and data.get("node") == next(iter(entry.pass_nodes)):
-                    entry.progress_at = self._clock()
+                if entry.value is None and isinstance(node := data.get("node"), str):
+                    entry.sampler_start = (node, self._clock())
             if kind == "executing" and data.get("node") is None:
                 self._finish(entry, "done")
             elif entry.state == "waiting":

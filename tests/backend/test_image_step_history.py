@@ -228,17 +228,73 @@ class HubHistoryTests(unittest.TestCase):
         self.assertEqual(history["step_times"], [None] * 4)
         self.assertEqual(self.hub.live("p")["step"], 4)
 
+    def test_ordinary_native_frames_and_times_follow_the_step_on_both_protocols(self) -> None:
+        for metadata, total, start_observed in ((True, 4, True), (False, 10, False)):
+            with self.subTest(metadata=metadata):
+                hub = self.mod.PreviewHub("ws://unused", clock=lambda: self.now[0])
+                hub.watch("p")
+                if start_observed:
+                    hub.handle(json.dumps({"type": "executing", "data": {"prompt_id": "p", "node": "38"}}))
+                for step in range(1, total + 1):
+                    self.now[0] += .125
+                    if metadata:
+                        hub.handle(json.dumps({"type": "progress_state", "data": {"prompt_id": "p", "nodes": {
+                            "38": {"state": "running", "value": step, "max": total}}}}))
+                        hub.handle(base.preview_frame_with_metadata(bytes([step]), "p", "38"))
+                    else:
+                        hub.handle(base.progress("p", step, total))
+                        hub.handle(base.preview_frame(bytes([step])))
+                    live = hub.live("p")
+                    self.assertEqual((live["step"], live["total"]), (step, total))
+                    if metadata:
+                        hub.handle(base.progress("p", step, total))  # arrives after the frame
+                    if step == 2:
+                        hub.handle(base.progress("p", 1, total))  # late, same sampler
+                        if not metadata:
+                            hub.handle(base.preview_frame(b"late step one"))
+                        self.assertEqual(hub.live("p")["step"], 2)
+                hub.handle(json.dumps({"type": "execution_success", "data": {"prompt_id": "p"}}))
+                history = hub.history("p")
+                expected = [125.0 if start_observed else None] + [125.0] * (total - 1)
+                self.assertEqual(history["step_times"], expected)
+                self.assertEqual([f["step_ms"] for f in history["frames"]], expected)
+                self.assertEqual([(f["step"], base64.b64decode(f["image_b64"])) for f in history["frames"]],
+                                 [(step, bytes([step])) for step in range(1, total + 1)])
+                self.assertEqual((history["sigmas"], history["deltas"]), ([], []))
+
+    def test_ordinary_metadata_pairs_only_with_the_matching_prompt_and_node(self) -> None:
+        hub = self.hub
+        for pid in ("ours", "other"):
+            hub.watch(pid)
+        hub.handle(base.progress("ours", 1, 4))
+        hub.handle(base.preview_frame(b"step one"))
+        for prompt_id, frame_node in (("other", "38"), ("ours", "decoder")):
+            hub.handle(json.dumps({"type": "progress_state", "data": {"prompt_id": prompt_id, "nodes": {
+                "38": {"state": "running", "value": 4, "max": 4}}}}))
+            hub.handle(base.preview_frame_with_metadata(b"unpaired thumbnail", "ours", frame_node))
+        self.assertEqual(hub.live("ours")["step"], 1)
+        self.assertEqual(base64.b64decode(hub.history("ours")["frames"][0]["image_b64"]), b"step one")
+        self.assertIsNone(hub.live("other")["step"])
+
     def test_native_run_without_passes_keeps_legacy_numbering(self) -> None:
-        self.hub.watch("p")
-        counts = []
-        for node in ("a", "b"):
-            for step in (1, 2):
-                self.hub.handle(base.progress("p", step, 2, node))
-                self.hub.handle(base.preview_frame(b"image"))
-                live = self.hub.live("p")
-                counts.append((live["step"], live["total"]))
-        self.assertEqual(counts, [(1, 2), (2, 2)] * 2)
-        self.assertEqual([f["step"] for f in self.hub.history("p")["frames"]], [1, 2])
+        for metadata in (True, False):
+            with self.subTest(metadata=metadata):
+                hub = self.mod.PreviewHub("ws://unused")
+                hub.watch("p")
+                counts = []
+                for node in ("a", "b"):
+                    for step in (1, 2):
+                        if metadata:
+                            hub.handle(json.dumps({"type": "progress_state", "data": {"prompt_id": "p", "nodes": {
+                                node: {"state": "running", "value": step, "max": 2}}}}))
+                            hub.handle(base.preview_frame_with_metadata(bytes([step]), "p", node))
+                        hub.handle(base.progress("p", step, 2, node))
+                        if not metadata:
+                            hub.handle(base.preview_frame(bytes([step])))
+                        live = hub.live("p")
+                        counts.append((live["step"], live["total"]))
+                self.assertEqual(counts, [(1, 2), (2, 2)] * 2)
+                self.assertEqual([f["step"] for f in hub.history("p")["frames"]], [1, 2])
 
     def test_pending_history_outlives_expiry_and_watch_cap_until_persisted(self) -> None:
         self.hub.watch("keep")
