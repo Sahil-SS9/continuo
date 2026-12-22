@@ -222,15 +222,17 @@ async def _image_model_files_admit(spec: Any) -> JSONResponse | None:
 _image_model_missing_before_w45 = _image_model_missing
 
 
-async def _image_model_missing(spec: Any) -> JSONResponse | None:  # noqa: F811 - append-only extension
+async def _image_model_missing(spec: Any, sampling: dict | None = None) -> JSONResponse | None:  # noqa: F811 - append-only extension
     refused = await _image_model_missing_before_w45(spec)
     if refused is not None or not isinstance(spec, dict):
         return refused
     try:
         answer = await _image_readiness_module().image_target_readiness(
-            _image_readiness_module().KREA2_TARGET, client=_comfy_client_module.ComfyUIClient(), request={"render_spec": spec})
+            _image_readiness_module().KREA2_TARGET, client=_comfy_client_module.ComfyUIClient(), request={"render_spec": spec, **({"sampling": sampling} if sampling else {})})
     except ValueError:
         return None  # malformed: the contract's own refusal follows
+    if answer.get("state") == "unreachable" and sampling:
+        return _edit_engine_unreachable()
     if answer.get("state") in ("unreachable", "ready_static"):
         return None
     return _image_not_ready(answer)

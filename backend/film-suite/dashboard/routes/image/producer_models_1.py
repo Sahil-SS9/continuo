@@ -1,5 +1,35 @@
 from __future__ import annotations
 
+from pydantic import StrictFloat
+
+
+def _job_sampling(job: Mapping[str, Any]) -> dict[str, Any]:
+    return _image_sampling_module().settings((job.get("request_snapshot") or {}).get("effective_input") or {})
+
+
+def _job_render_spec(job: Mapping[str, Any]) -> dict[str, Any] | None:
+    snapshot = job.get("request_snapshot") or {}
+    if snapshot.get("operation") in {"workflow_create", "workflow_edit"}:
+        artist = snapshot["artist_input"]
+        return {"schema": "studio.image-workflow-settings/1", "target_id": snapshot["target_id"],
+                "controls": copy.deepcopy(snapshot["effective_input"]["workflow"]["controls"]),
+                "width": artist["width"], "height": artist["height"]}
+    if snapshot.get("operation") in {"edit", "compose", "upscale"}:
+        # Edit variants, composed and upscaled pictures carry no Krea render spec.
+        return None
+    effective = snapshot.get("effective_input") or {}
+    spec = effective.get("render_spec")
+    if isinstance(spec, dict):
+        return spec
+    artist = snapshot.get("artist_input") or {}
+    if all(type(artist.get(k)) is int for k in ("seed", "width", "height")):
+        return _image_contract_module().default_render_spec(artist["seed"], artist["width"], artist["height"])
+    return None
+
+
+def _image_sampling_module() -> Any:
+    return importlib.import_module(_image_contract_module().__package__ + ".image_sampling")
+
 
 def _image_contract_module() -> Any:
     """Load the image request contract from the backend's own generation package.
@@ -93,7 +123,23 @@ class ImageProducerContextsRequest(_ProjectRequest):
         return None if suffix == "scratch" else suffix
 
 
-class ImageProducerSubmitRequest(_ProjectRequest):
+class ImageSamplingPass(_ProjectRequest):
+    steps: int = Field(strict=True, ge=1, le=100)
+    sampler: str = Field(pattern=r"^[a-z0-9_]{1,64}$")
+    noise: bool = Field(strict=True)
+    s_noise: float | None = Field(default=None, strict=True, ge=0, le=64)
+    s_noise_end: float | None = Field(default=None, strict=True, ge=0, le=64)
+
+
+class _ImageSamplingRequest(_ProjectRequest):
+    passes: list[ImageSamplingPass] | None = Field(default=None, min_length=1, max_length=4)
+    sigmas: list[StrictFloat] | None = Field(default=None, min_length=2, max_length=101)
+
+    def sampling_fields(self) -> dict[str, Any]:
+        return self.model_dump(include={"passes", "sigmas"}, exclude_unset=True)
+
+
+class ImageProducerSubmitRequest(_ImageSamplingRequest):
     """Submit exactly one generation into the opened project's ledger.
 
     ``operation_id`` is the caller's idempotency key: a repeated submit with

@@ -47,7 +47,7 @@ def test_the_set_aside_codes_are_a_closed_list(ledger):
 
 def test_a_later_job_format_is_set_aside_and_named(ledger):
     first = ledger.first["image_producer_job_id"]
-    _rewrite(ledger, first, _set("schema", "studio.image-producer-job/2"))
+    _rewrite(ledger, first, _set("schema", "studio.image-producer-job/3"))
     store = ledger.module.ImageProducerJobStore(ledger.db)
     try:
         assert [(u["image_producer_job_id"], u["reason_code"], u["reason"]) for u in store.unreadable_jobs()] == [
@@ -71,6 +71,7 @@ def test_the_workflow_pin_case_is_still_set_aside(ledger):
 @pytest.mark.parametrize("name,change", [
     ("state_bogus", _set("state", "bogus")),  # base refuses; a set-aside rule must not hide it
     ("schema_earlier", _set("schema", "studio.image-producer-job/0")),
+    ("sampling_envelope_without_sampling", _set("schema", "studio.image-producer-job/2")),
     ("schema_garbage", _set("schema", "studio.image-producer-job/2x")),
     ("schema_other_family", _set("schema", "studio.image-state/2")),
     ("extra_field", _set("added_by_hand", 1)),
@@ -94,7 +95,7 @@ def test_a_consistent_change_this_version_could_know_refuses_the_ledger(ledger, 
 
 def test_a_later_job_format_with_its_columns_disagreeing_is_refused(ledger):
     first = ledger.first["image_producer_job_id"]
-    _rewrite(ledger, first, _set("schema", "studio.image-producer-job/2"))
+    _rewrite(ledger, first, _set("schema", "studio.image-producer-job/3"))
     ledger.sql("UPDATE image_producer_jobs SET state = 'published' WHERE image_producer_job_id = ?", first)
     with pytest.raises(ledger.module.ImageSchemaError) as refused:
         ledger.module.ImageProducerJobStore(ledger.db)
@@ -128,12 +129,10 @@ def test_only_a_contract_refusal_is_set_aside_never_a_schema_error_whatever_its_
 
 
 def test_a_later_format_is_only_ever_a_higher_number_than_the_one_this_version_writes(ledger):
-    """"Later" means a higher format number, in both directions. With today's
-    format /1 no valid lower number exists, so the rule is also checked as a version writing /2 would read it: /1 is
-    earlier (damage, never set aside as later), /3 is later."""
+    """The latest recognized envelope sets the ceiling, not the artifact reference format."""
     module = ledger.module
     name = "studio.image-producer-job/{}".format
-    assert module.IMAGE_PRODUCER_JOB_SCHEMA == name(1)
-    assert [module._later_job_schema(name(n)) for n in (1, 2, 10)] == [False, True, True]
-    with mock.patch.object(module, "IMAGE_PRODUCER_JOB_SCHEMA", name(2)):
-        assert [module._later_job_schema(name(n)) for n in (1, 2, 3)] == [False, False, True]
+    assert module.IMAGE_SAMPLING_JOB_SCHEMA == name(2)
+    assert [module._later_job_schema(name(n)) for n in (1, 2, 3, 10)] == [False, False, True, True]
+    with mock.patch.object(module, "IMAGE_SAMPLING_JOB_SCHEMA", name(3)):
+        assert [module._later_job_schema(name(n)) for n in (1, 2, 3, 4)] == [False, False, False, True]

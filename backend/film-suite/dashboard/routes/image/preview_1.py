@@ -260,7 +260,7 @@ async def image_steps(request: Request) -> Any:
             "schema": _STEP_HISTORY_ROUTE_SCHEMA, "image_producer_job_id": job_id, "owner_scope": scope,
             "source": source, "total": meta.get("total"), "w": meta.get("w"), "h": meta.get("h"),
             "sigmas": meta.get("sigmas") or [], "deltas": meta.get("deltas") or [], "step_times": meta.get("step_times") or [],
-            "frames": frames,
+            "frames": frames, **_job_sampling(job),
         }
         if step_raw is not None:
             step = int(step_raw)

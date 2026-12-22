@@ -255,6 +255,7 @@ def earlier_create_pins() -> frozenset[tuple[str, str]]:
 def normalize_sampling(sampling: Any, steps: int) -> dict[str, Any]:
     from .sampling_controls import normalize_passes, normalize_sigmas
 
+    _strict_int(steps, "sampling-steps", 1, 100)
     if type(sampling) is not dict or not sampling or set(sampling) - {"passes", "sigmas"}:
         raise ContractError("image-sampling-shape")
     try:

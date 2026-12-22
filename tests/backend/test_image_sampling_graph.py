@@ -63,11 +63,8 @@ def assert_split(graph, curve):
         assert list(map(float, values["sigmas"].split(", "))) == CURVE
 
 
-@pytest.mark.parametrize("target", (*REGULAR, FLUX2))
-@pytest.mark.parametrize("drawn", [False, True])
+@pytest.mark.parametrize("target,drawn", [(target, drawn) for target in REGULAR for drawn in (False, True)] + [(FLUX2, False)])
 def test_catalog_sampling_graph_and_persisted_snapshot(monkeypatch, target, drawn):
-    if target == FLUX2 and drawn:
-        pytest.skip("FLUX.2 curve refusal has its own test")
     workflow, image, _, _ = modules()
     monkeypatch.setattr(workflow.model_catalog, "model_file_bytes", lambda *_: None)
     request = catalog_request(workflow, target, steps=6)

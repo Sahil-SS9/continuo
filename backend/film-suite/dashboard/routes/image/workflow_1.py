@@ -17,7 +17,7 @@ class ImageWorkflowReference(_ProjectRequest):
     role: str = Field(min_length=1, max_length=64)
 
 
-class ImageWorkflowSubmitRequest(_ProjectRequest):
+class ImageWorkflowSubmitRequest(_ImageSamplingRequest):
     schema_: Literal["studio.image-workflow-request/1"] = Field(alias="schema")
     owner_scope: str = Field(pattern=_OWNER_SCOPE_PATTERN, min_length=18, max_length=47)
     operation_id: str = Field(pattern=r"^imgop_[0-9a-f]{32}$")
@@ -40,7 +40,7 @@ class ImageWorkflowSubmitRequest(_ProjectRequest):
     for_place: PlaceTarget | None = None
 
 
-class ImageWorkflowHealthRequest(_ProjectRequest):
+class ImageWorkflowHealthRequest(_ImageSamplingRequest):
     schema_: Literal["studio.image-workflow-request/1"] = Field(alias="schema")
     target_id: str = Field(pattern=r"^[a-z0-9]+(?:[.-][a-z0-9]+)*$", max_length=64)
     prompt: str = Field(min_length=1, max_length=16_384)
@@ -102,6 +102,11 @@ async def image_workflow_health(request: ImageWorkflowHealthRequest) -> Any:
         manifest = {}
     probe = '{"caption": "Static check"}' if (manifest.get("prompt") or {}).get("format") == "json_object" else request.prompt
     controls = _canonical_image_controls(request.target_id, request.controls)  # w45-s1 item 3 (IMG-254)
+    raw = request.sampling_fields()
+    try:
+        sampling = workflow.normalize_sampling(request.target_id, controls, raw) if raw else None
+    except ValueError as exc:
+        return _workflow_refusal(exc)
     compiled = {"schema": request.schema_, "target_id": request.target_id, "prompt": probe, "controls": controls, "references": refs}
     loras, refused = await _image_workflow_loras(request.target_id, request.loras)
     if refused is not None:
@@ -111,7 +116,7 @@ async def image_workflow_health(request: ImageWorkflowHealthRequest) -> Any:
     runtime_module = importlib.import_module(_image_contract_module().__package__ + ".image_workflow_runtime")
     client_module = importlib.import_module(_image_contract_module().__package__ + ".comfyui_client")
     try:
-        health = await runtime_module.ImageWorkflowRuntime(client_module.ComfyUIClient(), None, None).health(compiled)
+        health = await runtime_module.ImageWorkflowRuntime(client_module.ComfyUIClient(), None, None).health(compiled, sampling=sampling)
         # w45-s1 item 2: the one readiness answer; availability says whether the engine running now takes the job.
         if health.get("state") == "unreachable":
             return {**health, "target_id": request.target_id}
@@ -152,7 +157,7 @@ def _workflow_refusal(exc: BaseException) -> JSONResponse:
     reason = _refusal_text.one_line(reason, 400) if reason else ""
     if not reason or len(reason) > 200:
         return _edit_error(422, "invalid_image_request", "The Image request does not match its descriptor")
-    words = (("control", "controls"), ("reference", "references"), ("lora", "loras"), ("size", "controls"), ("prompt", "prompt"))
+    words = (("passes", "passes"), ("sigmas", "sigmas"), ("control", "controls"), ("reference", "references"), ("lora", "loras"), ("size", "controls"), ("prompt", "prompt"))
     field = next((name for word, name in words if word in reason.lower()), None)
     accepted = getattr(exc, "accepted", None)
     control = getattr(exc, "control", None)
@@ -172,6 +177,11 @@ async def image_workflow_submit(request: ImageWorkflowSubmitRequest) -> Any:
     if request.target_id not in workflow.entries():
         return _edit_error(422, "target_unavailable", _unregistered_target(request.target_id))  # w45-s4 item 6
     request.controls = _canonical_image_controls(request.target_id, request.controls)  # w45-s1 item 3 (IMG-254)
+    raw_sampling = request.sampling_fields()
+    try:
+        sampling = workflow.normalize_sampling(request.target_id, request.controls, raw_sampling) if raw_sampling else None
+    except ValueError as exc:
+        return _workflow_refusal(exc)
     if request.for_place is not None and (request.batch or 1) != 1:
         return _place_image_refusal("for_place_one_take", "a picture for a place is one picture; a batch is sent without for_place")
     try:
@@ -218,7 +228,7 @@ async def image_workflow_submit(request: ImageWorkflowSubmitRequest) -> Any:
             basis = {k: claim[k] for k in ("context_id", "work_id", "basis_kind", "revision_id", "draft_generation", "basis_content_sha256")}
             policy = {"mode": "current", "owner_token": claim["owner_token"], "expected_revision": claim["expected_revision"]}
         intent = {"schema": request.schema_, "target_id": request.target_id, "prompt": request.prompt, "controls": request.controls,
-                  **({"loras": loras} if loras else {})}
+                  **({"loras": loras} if loras else {}), **({"sampling": raw_sampling} if sampling else {})}
         # w41 img-b F12: megapixels beyond the model's side limit for this format are lowered before the snapshot, so the
         # stored request is what ran; earlier jobs keep their bytes (the cap is never applied when a snapshot is re-read).
         adapter_size = getattr(workflow.compiler(request.target_id), "output_size", None)
@@ -230,6 +240,9 @@ async def image_workflow_submit(request: ImageWorkflowSubmitRequest) -> Any:
         if previous and snapshot != previous["request_snapshot"]:
             return _edit_error(409, "idempotency_conflict", "This operation already has another request")
         if not previous:
+            runtime = coordinator.adapter.routes[request.target_id]
+            if sampling and (refused := await _image_workflow_preflight(runtime, snapshot)) is not None:
+                return refused
             # w24-h3img: a target whose adapter knows its memory need refuses by name before the ledger
             # (P-H3-Image, like the video upscaler's memory guard); unreadable engine stats never refuse.
             memory_check = getattr(workflow.compiler(request.target_id), "memory_check", None)
@@ -254,15 +267,8 @@ async def image_workflow_submit(request: ImageWorkflowSubmitRequest) -> Any:
                         await asyncio.to_thread(rife.free_when_idle)
                     except Exception:  # noqa: BLE001 - freeing is a help, never a refusal
                         pass
-            runtime = coordinator.adapter.routes[request.target_id]
-            try:
-                health = await runtime.health(snapshot["effective_input"]["workflow"])
-            except Exception:
-                return _edit_engine_unreachable()
-            if health["state"] == "unreachable":
-                return _edit_engine_unreachable()
-            if health["state"] != "ready_static":
-                return _image_not_ready(health)
+            if not sampling and (refused := await _image_workflow_preflight(runtime, snapshot)) is not None:
+                return refused
         # Batch (w1-imgout): picture i is its own ledger job with seed + i; picture 0 keeps the
         # single-picture key, so batch 1 is exactly the request before; a replay replays the whole run.
         members = []
@@ -300,7 +306,7 @@ async def image_workflow_submit(request: ImageWorkflowSubmitRequest) -> Any:
                 "image_producer_job_id": job["image_producer_job_id"], "state": job["state"],
                 "result_name": result_names.get(job["image_producer_job_id"]),
                 "target_id": job["provider"]["target_id"], "provider_id": job["provider"]["provider_id"],
-                "request_contract": request.schema_, "sent_prompt": job.get("sent_prompt"), "render_spec": _job_render_spec(job),
+                "request_contract": request.schema_, "sent_prompt": job.get("sent_prompt"), "render_spec": _job_render_spec(job), **_job_sampling(job),
                 "title": _image_human_title(job),
                 **({"shot_id": shot_id} if shot_id else {}),
                 **({"warnings": warnings} if warnings else {}),
@@ -309,6 +315,18 @@ async def image_workflow_submit(request: ImageWorkflowSubmitRequest) -> Any:
         # w31-fix4 item 3 (IMG-223): a refusal names its field and why (Ideogram 4: "prompt must be a JSON object"),
         # never only the generic descriptor sentence (the page and Hermes show the reason as it is).
         return _workflow_refusal(exc)
+
+
+async def _image_workflow_preflight(runtime, snapshot):
+    effective = snapshot["effective_input"]
+    try:
+        extra = {"sampling": effective["sampling"]} if "sampling" in effective else {}
+        health = await runtime.health(effective["workflow"], **extra)
+    except Exception:
+        return _edit_engine_unreachable()
+    if health["state"] == "unreachable":
+        return _edit_engine_unreachable()
+    return _image_not_ready(health) if health["state"] != "ready_static" else None
 
 
 def _image_root_refusal(exc: BaseException) -> JSONResponse:

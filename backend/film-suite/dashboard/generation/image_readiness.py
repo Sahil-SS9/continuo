@@ -23,7 +23,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from . import comfy_endpoint, comfyui_client, image_workflow_contract as workflow
-from . import image_workflow_run as run
+from . import image_sampling, image_workflow_run as run
 from . import node_packages
 
 SCHEMA = "studio.image-target-readiness/1"
@@ -132,6 +132,7 @@ def _unreachable(target_id: str, provider_id: str) -> dict[str, Any]:
 
 
 async def image_target_readiness(target_id: str, *, client: Any = None, request: Mapping[str, Any] | None = None,
+                                 sampling: Mapping[str, Any] | None = None,
                                  cache: dict[str, Any] | None = None, fresh: bool = True) -> dict[str, Any]:
     """Whether the image target can take a job on the engine running now (see the module docstring).
 
@@ -151,7 +152,7 @@ async def image_target_readiness(target_id: str, *, client: Any = None, request:
                 "schema_mismatches": [], "schema_problems": [], "inference_tested": False, "engine": None}
     adapter = workflow.compiler(target_id)
     req = probe_request(target_id, request)
-    graph = run.compile_request(adapter, req)
+    graph = run.compile_request(adapter, req, sampling)
     provider_id = getattr(adapter, "provider_id", None) or _provider_of(adapter)
     if not graph:  # a subscription target (no local graph): its own static health is the whole answer
         own = adapter.static_health(run.strip(req)[0], {})
@@ -166,7 +167,12 @@ async def image_target_readiness(target_id: str, *, client: Any = None, request:
         info = await _infos(client, engine, sorted({n["class_type"] for n in graph.values()}), cache, fresh)
     except Exception:  # noqa: BLE001 - the engine does not answer: that is the answer
         return _unreachable(target_id, provider_id)
-    health = adapter.static_health(run.strip(req)[0], info)
+    health = adapter.static_health(run.strip(req)[0], info, **({"graph": graph} if sampling else {}))
+    if sampling:
+        facts = graph_problems({i: n for i, n in graph.items() if n["class_type"] in image_sampling.CLASSES}, info)
+        health["schema_problems"] += [p for p in facts["schema_problems"] if p not in health["schema_problems"]]
+        health["schema_mismatches"] = sorted(set(health["schema_mismatches"]) |
+                                             {f"{p['class_type']}.{p['input']}" for p in facts["schema_problems"]})
     missing_loras = run.lora_health(graph, info)
     missing_files = sorted(set(health.get("missing_files", [])) | set(missing_loras))
     answer = {"schema": SCHEMA, "target_id": target_id, "provider_id": provider_id,
@@ -456,9 +462,14 @@ async def _krea2_readiness(target_id: str, *, client: Any = None, request: Mappi
         profile: spec_module.default_spec_v2(0, 1024, 1024, profile) for profile in ("turbo", "raw")}
     adapter = krea2_create_adapter.Krea2CreateAdapter(None)
     graphs: dict[str, dict[str, Any]] = {}
+    raw_sampling = request.get("sampling") if isinstance(request, Mapping) else None
     for profile, one in specs.items():
         try:
-            graphs[profile] = adapter.compile_render_spec(one, "Static check", check_files=False)
+            graph = adapter.compile_render_spec(one, "Static check", check_files=False)
+            if raw_sampling is not None:
+                sampling = image_contract.normalize_sampling(raw_sampling, one["steps"])
+                image_sampling.apply(graph, target_id, sampling)
+            graphs[profile] = graph
         except krea2_create_adapter.Krea2AdapterError:
             graphs[profile] = {}  # the pinned graph is absent or changed: said below, no engine needed for that
     client = client if client is not None else comfyui_client.ComfyUIClient()

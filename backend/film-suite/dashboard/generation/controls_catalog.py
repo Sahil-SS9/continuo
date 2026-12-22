@@ -549,6 +549,22 @@ def _video_finish_lbh(src: Mapping[str, Any]) -> list[dict[str, Any]]:
 # --------------------------------------------------------------------------- Image
 
 
+def _image_sampling_rows(src, target, family, *, krea=False):
+    descriptor = src["image_sampling"].descriptor(target)
+    path, tool = (("/projects/image-producer/submit", "continuo_image_submit") if krea else
+                  ("/projects/image-producer/workflow-submit", "continuo_image_workflow_submit"))
+    for key, label, cls, field in (("passes", "Sampling passes", "SplitSigmas", "step"),
+                                    ("sigmas", "Noise curve", "ManualSigmas", "sigmas")):
+        support = descriptor[key]
+        offered = support["available"]
+        yield _row("image", "create", target, {"id": key, "label": label, "kind": "list", "max": support.get("max")},
+                   graph=[{"node": None, "class_type": cls, "input": field, "change": "added"}] if offered else [],
+                   route=_route("POST", path, key) if offered else UNREACHABLE,
+                   tool=_tool(tool, key) if offered else UNREACHABLE, modes=["create"], family=family,
+                   off={} if offered else {"create": support["reason"]},
+                   depends=[descriptor["condition"]] if "condition" in descriptor else [], source="Native image sampling")
+
+
 def _image(src: Mapping[str, Any]) -> list[dict[str, Any]]:
     rows = []
     root: Path = src["workflow_root"]
@@ -588,6 +604,8 @@ def _image(src: Mapping[str, Any]) -> list[dict[str, Any]]:
                          tool=_tool("continuo_image_workflow_submit", "loras"), modes=[mode], family=family,
                          off={} if variant.get("lora_max") else {mode: "this model takes no LoRA (catalog lora_max 0)"},
                          source="model_catalog.v1.json lora_max; LoraLoaderModelOnly nodes added per LoRA"))
+        if mode == "create":
+            rows.extend(_image_sampling_rows(src, target_id, family))
         rows.extend(_graph_constants("image", mode, target_id, graph, rows, family=family))
         refs = manifest.get("references") or {}
         if refs.get("max"):
@@ -596,6 +614,7 @@ def _image(src: Mapping[str, Any]) -> list[dict[str, Any]]:
                              graph=[], route=_route("POST", "/projects/image-producer/workflow-submit", "references"),
                              tool=_tool("continuo_image_workflow_submit", "references"), modes=[mode], family=family,
                              source="manifest references (loader nodes added per picture)"))
+    rows.extend(_image_sampling_rows(src, "gpt-image-2-create-v1", "gpt_image"))
     rows.extend(_image_edit(src))
     rows.extend(_image_render_spec(src))
     rows.extend(_image_upscale(src))
@@ -675,6 +694,7 @@ def _image_render_spec(src: Mapping[str, Any]) -> list[dict[str, Any]]:
     for target_id, graph, pointers, fixed in (
             ("krea2-raw-t2i-create", raw_graph, raw["mutations"], {}),
             ("krea2-turbo-t2i-create", turbo_graph, runtime["mutations"], turbo["fixed_assertions"])):
+        rows.extend(_image_sampling_rows(src, target_id, "krea2", krea=True))
         for key, pointer in pointers.items():
             field = key if key in ("prompt", "seed", "width", "height") else "render_spec." + key
             rows.append(_row("image", "create", target_id, {"id": key, "label": key, "default": None, **shapes.get(key, {})},

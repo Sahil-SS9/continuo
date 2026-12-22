@@ -75,6 +75,7 @@ def _controls_sources() -> dict[str, Any]:
     return {"registry": _generation_registry.catalog, "h3c": _h3c_module, "h3k": _h3k_module, "h3x": _h3x_module,
             "h3f": _h3f_module, "vsr": _vsr_module, "sv2": _sv2_module, "h3u": _h3u_module, "assets": _comfy_assets, "workflow_root": _comfy_workflow_root(),
             "image_entries": _controls_image_entries, "krea2_spec": _krea2_spec_for_catalog(), "image_upscale": _upscale_module(),
+            "image_sampling": _image_sampling_module(),
             "voice_targets": _voice_targets_module, "music_targets": _music_gen_targets, "stems": _audio_stems_module,
             "effects": _audio_effects_module, "timeline_verbs": _controls_timeline_verbs,
             "export_schema": lambda: TimelineExportRequest.model_json_schema(by_alias=True), "artist": _controls_artist}

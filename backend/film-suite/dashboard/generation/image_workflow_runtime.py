@@ -31,10 +31,10 @@ class ImageWorkflowRuntime:
                     "capability_manifest_sha256": job["capability_manifest_sha256"], "api_graph_sha256": job["api_graph_sha256"]}
         return adapter, {"prompt": run.compile_request(adapter, request, effective.get("sampling")), "client_id": job["provider"]["client_request_id"], "extra_data": {"studio": identity}}
 
-    async def health(self, request):
+    async def health(self, request, *, sampling=None):
         """w45-s1 item 2: the one readiness answer (image_readiness.image_target_readiness), always asked fresh."""
         from . import image_readiness
-        return await image_readiness.image_target_readiness(request["target_id"], client=self.client, request=request, fresh=True)
+        return await image_readiness.image_target_readiness(request["target_id"], client=self.client, request=request, sampling=sampling, fresh=True)
 
     async def submit(self, *, image_producer_job_id, request_snapshot, client_request_id, request_snapshot_sha256=None):
         job = self.jobs.get_job(image_producer_job_id)

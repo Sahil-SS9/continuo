@@ -121,6 +121,7 @@ def _krea2_spec_for_catalog() -> Any:
 
 def _catalog_submit_rows(out: Any) -> None:
     spec_module = _krea2_spec_for_catalog()
+    sampling = _image_sampling_module()
     for family in out.get("families") or ():
         if family.get("kind") != "image":
             continue
@@ -128,6 +129,11 @@ def _catalog_submit_rows(out: Any) -> None:
             workflow = variant.get("workflow")
             if isinstance(workflow, dict) and workflow.get("target_id"):
                 variant["submit"] = {"tool": "continuo_image_workflow_submit", "target_id": workflow["target_id"]}
+                if "create" in variant.get("operations", ()):
+                    options = next((c.get("options", ()) for c in workflow["controls"] if c["id"] == "sampler"), ())
+                    variant["sampling"] = sampling.descriptor(workflow["target_id"], options)
             elif family.get("id") == "krea2" and variant.get("id") in _KREA2_SUBMIT_PROFILES:
                 variant["submit"] = {"tool": "continuo_image_submit",
                                      "render_spec": spec_module.default_spec_v2(0, 1024, 1024, variant["id"])}
+                variant["sampling"] = sampling.descriptor(sampling.KREA_RAW if variant["id"] == "raw" else sampling.TARGET_ID,
+                                                          spec_module.SAMPLERS)

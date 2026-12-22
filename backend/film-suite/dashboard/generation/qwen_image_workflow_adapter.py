@@ -285,12 +285,14 @@ def schema_sentence(problem: Mapping[str, Any]) -> str:
     return f"{name} holds no value in the compiled workflow"
 
 
-def slot_problems(graph: Mapping[str, Any], manifest: Mapping[str, Any], object_info: Mapping[str, Any]) -> list[dict]:
+def slot_problems(graph: Mapping[str, Any], manifest: Mapping[str, Any], object_info: Mapping[str, Any], *, transformed=False) -> list[dict]:
     """Every slot of ``manifest`` that does not fit the live ``object_info`` (classes the engine lacks are reported by
     the caller as missing classes, not here)."""
     controls = {c.get("id"): c for c in (manifest.get("descriptor") or {}).get("controls", []) if isinstance(c, Mapping)}
     found = []
     for slot in manifest["slots"]:
+        if transformed and graph.get(slot["pointer"].split("/")[1], {}).get("class_type") != slot["class_type"]:
+            continue  # the transformed sampling path is checked against its own native classes
         schema = object_info.get(slot["class_type"])
         if not isinstance(schema, Mapping):
             continue
@@ -550,9 +552,10 @@ class QwenImageWorkflowAdapter:
         scale = math.sqrt(values["megapixels"] * 1024 * 1024 / (a * b))
         return round(a * scale / multiple) * multiple, round(b * scale / multiple) * multiple
 
-    def static_health(self, request: dict, object_info: Mapping[str, Any]) -> dict:
+    def static_health(self, request: dict, object_info: Mapping[str, Any], *, graph=None) -> dict:
         """Read-only admission facts for the chosen PE branch; never inference."""
-        graph = self.compile(request)
+        transformed = graph is not None
+        graph = graph if transformed else self.compile(request)
         manifest, _ = self.load_assets(request["target_id"])
         missing_classes, missing_files, schema_mismatches = [], [], []
         for node in graph.values():
@@ -576,7 +579,7 @@ class QwenImageWorkflowAdapter:
                     missing_files.append(node["inputs"][name])
         # w45-s1 item 1 (IMG-253): one rule for every slot (qwen_image_workflow_adapter.slot_problems): what this run
         # sends must be valid live; the recording's step, tooltip or default never refuse.
-        problems = slot_problems(graph, manifest, object_info)
+        problems = slot_problems(graph, manifest, object_info, transformed=transformed)
         schema_mismatches += [f"{p['class_type']}.{p['input']}" for p in problems]
         return {"state": "missing" if missing_classes or missing_files or schema_mismatches else "ready_static",
                 "missing_classes": sorted(set(missing_classes)), "missing_files": sorted(set(missing_files)),

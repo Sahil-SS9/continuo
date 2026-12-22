@@ -13,6 +13,12 @@ FLUX2 = "flux2-klein-9b-t2i-v1"
 KSAMPLERS = {TARGET_ID: "38", "anima-turbo-create-v1": "16", "moss-image-sft-create-v1": "17",
              "flux3-klein-sd-create-v1": "17", QWEN: "487"}
 ADVANCED = {P_H3: "20", FLUX2: "22"}
+CLASSES = {"BasicScheduler", "CFGGuider", "DisableNoise", "KSamplerSelect", "ManualSigmas", "RandomNoise",
+           "SamplerCustomAdvanced", "SplitSigmas", *(kind for kind, _ in native.NOISE_NODES.values())}
+KREA_RAW = "krea2-raw-t2i-create"
+SUPPORTED = frozenset({*KSAMPLERS, *ADVANCED, H3, KREA_RAW})
+NO_SAMPLING = "This workflow does not offer sampling overrides"
+FLUX2_CURVE = "FLUX.2 Klein uses Flux2Scheduler for its size-dependent curve"
 REFUSALS = {"ideogram4-create-v1": "Ideogram 4 uses the model's own scheduler and a fixed Euler sampler",
             "gpt-image-2-create-v1": "GPT Image has no local sampler"}
 
@@ -20,15 +26,37 @@ REFUSALS = {"ideogram4-create-v1": "Ideogram 4 uses the model's own scheduler an
 def admit(target, controls, sampling):
     reason = REFUSALS.get(target)
     if target == FLUX2 and "sigmas" in sampling:
-        reason = "FLUX.2 Klein uses Flux2Scheduler for its size-dependent curve"
+        reason = FLUX2_CURVE
     elif target == QWEN and controls.get("denoise", 1) != 1:
         reason = "Qwen sampling overrides are available at denoise 1; this request uses partial denoise"
     elif target == H3 and isinstance(controls.get("megapixels"), (int, float)) and controls["megapixels"] > 16:
         reason = "MiniMax-H3-Image adds a separate refinement above 16 MP"
-    elif target not in KSAMPLERS and target not in ADVANCED and target != H3 and reason is None:
-        reason = "This workflow does not offer sampling overrides"
+    elif target not in SUPPORTED and reason is None:
+        reason = NO_SAMPLING
     if reason:
         raise ContractError(reason)
+
+
+def descriptor(target, sampler_options=()):
+    if target not in SUPPORTED:
+        return {key: {"available": False, "reason": REFUSALS.get(target, NO_SAMPLING)} for key in ("passes", "sigmas")}
+    limits = {QWEN: "Denoise is 1", H3: "Megapixels is at most 16"}
+    row = {"passes": {"available": True, "max": native.PASS_MAX, "steps": "sum equals run steps", "first_noise": True},
+           "sigmas": {"available": True, "length": "steps + 1", "order": "strictly falling from at most 1 to 0"},
+           "inference_tested": False}
+    if target in limits:
+        row["condition"] = limits[target]
+    if target == FLUX2:
+        row["sigmas"] = {"available": False, "reason": FLUX2_CURVE}
+    if {"dpm_2", "dpm_2_ancestral", "uni_pc", "uni_pc_bh2"}.intersection(sampler_options):
+        row["curve_note"] = "Passes split the scheduler's own steps + 1 values; no penultimate sigma is removed."
+    return row
+
+
+def settings(effective):
+    sampling = effective.get("sampling")
+    return {"sampling": {**sampling, "sampler_overridden": "passes" in sampling,
+                         "scheduler_overridden": "sigmas" in sampling}} if sampling is not None else {}
 
 
 def _wire(graph, old, new):

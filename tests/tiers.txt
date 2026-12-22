@@ -147,6 +147,10 @@ tests/backend/test_image_render_spec.py | local | needs a GPU engine, the privat
 tests/backend/test_image_render_spec.py::test_job_store_persists_effective_spec | core | runs on the core machine (nothing beyond ci/requirements.txt)
 tests/backend/test_image_render_spec_v2_routes.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_image_routes.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
+tests/backend/test_image_sampling_compatibility.py | core | uses synthetic data and the local release Git object
+tests/backend/test_image_sampling_golden.py | core | compiles pinned workflow fixtures without an engine
+tests/backend/test_image_sampling_graph.py | core | compiles graphs against recorded native node schemas
+tests/backend/test_image_sampling_routes.py | hermes | uses the real route facade with a synthetic engine
 tests/backend/test_image_shot_recipe.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_image_source_catalog.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_image_source_catalog.py::ImageCatalogContractTests::test_empty_catalog_is_a_canonical_read_only_projection | core | runs on the core machine (nothing beyond ci/requirements.txt)

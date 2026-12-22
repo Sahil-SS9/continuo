@@ -120,26 +120,6 @@ def _render_spec_v2_catalog(spec_module: Any) -> dict[str, Any]:
     }
 
 
-def _job_render_spec(job: Mapping[str, Any]) -> dict[str, Any] | None:
-    snapshot = job.get("request_snapshot") or {}
-    if snapshot.get("operation") in {"workflow_create", "workflow_edit"}:
-        artist = snapshot["artist_input"]
-        return {"schema": "studio.image-workflow-settings/1", "target_id": snapshot["target_id"],
-                "controls": copy.deepcopy(snapshot["effective_input"]["workflow"]["controls"]),
-                "width": artist["width"], "height": artist["height"]}
-    if snapshot.get("operation") in {"edit", "compose", "upscale"}:
-        # Edit variants, composed and upscaled pictures carry no Krea render spec.
-        return None
-    effective = snapshot.get("effective_input") or {}
-    spec = effective.get("render_spec")
-    if isinstance(spec, dict):
-        return spec
-    artist = snapshot.get("artist_input") or {}
-    if all(type(artist.get(k)) is int for k in ("seed", "width", "height")):
-        return _image_contract_module().default_render_spec(artist["seed"], artist["width"], artist["height"])
-    return None
-
-
 @project_router.post("/projects/image-producer/keep")
 async def image_producer_keep(request: ImageProducerKeepRequest) -> dict[str, Any]:
     """Turn a finished run into a named saved revision.
@@ -212,7 +192,7 @@ async def image_producer_keep(request: ImageProducerKeepRequest) -> dict[str, An
             "work_id": kept["work_id"],
             "revision_id": kept["revision_id"],
             "name": kept["name"],
-            "render_spec": _job_render_spec(job),
+            "render_spec": _job_render_spec(job), **_job_sampling(job),
             "file_name": file_name,
         }
     except studio_core.ProjectError as exc:
@@ -252,6 +232,7 @@ def _image_revision_summary(revision: dict[str, Any], jobs: Any) -> dict[str, An
         recorded = jobs.get_job(artifact["producer_job_id"])
         artist = (recorded.get("request_snapshot") or {}).get("artist_input") or {}
         summary["render_spec"] = _job_render_spec(recorded)
+        summary.update(_job_sampling(recorded))
         if recorded["request_snapshot"].get("operation") in {"workflow_create", "workflow_edit"}:
             summary["sent_prompt"] = recorded.get("sent_prompt")
         if type(artist.get("seed")) is int:
@@ -312,6 +293,14 @@ async def image_producer_submit(request: ImageProducerSubmitRequest) -> dict[str
     through untouched - the ledger validates its own envelope and must remain
     the only authority on what a valid request is.
     """
+    contract = _image_contract_module()
+    requested_spec = request.render_spec or contract.default_render_spec(request.seed, request.width, request.height)
+    sampling = request.sampling_fields()
+    if sampling:
+        try:
+            contract.normalize_sampling(sampling, requested_spec["steps"])
+        except contract.ContractError as exc:
+            return _edit_error(422, "invalid_image_sampling", str(exc))
     try:
         async with _IMAGE_FILM_ROOT_LOCK_ASYNC:
             root = _image_producer_root(request.owner_scope)
@@ -355,9 +344,8 @@ async def image_producer_submit(request: ImageProducerSubmitRequest) -> dict[str
             attach_policy["context_id"] = context_id
             attach_policy["work_id"] = work_id
             attach_policy["revision_id"] = revision_id
-        contract = _image_contract_module()
-        requested_spec = request.render_spec or contract.default_render_spec(request.seed, request.width, request.height)
-        refused = await _image_model_missing(requested_spec) or await _image_model_files_admit(requested_spec) or await _image_lora_admit(requested_spec)
+        model_refusal = await _image_model_missing(requested_spec, sampling) if sampling else await _image_model_missing(requested_spec)
+        refused = model_refusal or await _image_model_files_admit(requested_spec) or await _image_lora_admit(requested_spec)
         if refused is not None:
             return refused
         if requested_spec.get("schema") == "studio.krea2-render-spec/2":
@@ -374,7 +362,7 @@ async def image_producer_submit(request: ImageProducerSubmitRequest) -> dict[str
                 key = request.operation_id if index == 0 else f"{request.operation_id}:run-{index}"
                 member_snapshot = contract.build_snapshot(
                     request.prompt, member_spec["seed"], request.width, request.height, basis, attach_policy,
-                    render_spec=member_spec,
+                    render_spec=member_spec, sampling=sampling or None,
                 )
                 if (sent := await _place_image_send(request, coordinator, key, member_snapshot, requested_spec))[0] is None:
                     return sent[1]
@@ -390,7 +378,7 @@ async def image_producer_submit(request: ImageProducerSubmitRequest) -> dict[str
             members = None
             snapshot = contract.build_snapshot(
                 request.prompt, request.seed, request.width, request.height, basis, attach_policy,
-                render_spec=requested_spec,
+                render_spec=requested_spec, sampling=sampling or None,
             )
             if (sent := await _place_image_send(request, coordinator, request.operation_id, snapshot))[0] is None: return sent[1]  # noqa: E701 - the 800-line cap
             job, place_answer = sent
@@ -409,7 +397,7 @@ async def image_producer_submit(request: ImageProducerSubmitRequest) -> dict[str
             "state": job["state"],
             "target_id": provider.get("target_id"),
             "provider_id": provider.get("provider_id"),
-            "render_spec": _job_render_spec(job),
+            "render_spec": _job_render_spec(job), **_job_sampling(job),
             "result_name": result_names.get(job["image_producer_job_id"]),
         }
         if (job.get("request_snapshot") or {}).get("operation") in {"workflow_create", "workflow_edit"}:
@@ -771,7 +759,7 @@ async def image_producer_status(request: ImageProducerStatusRequest) -> dict[str
             "state": job["state"],
             "target_id": provider.get("target_id"),
             "provider_id": provider.get("provider_id"),
-            "render_spec": _job_render_spec(job),
+            "render_spec": _job_render_spec(job), **_job_sampling(job),
         }
         if (job.get("request_snapshot") or {}).get("operation") in {"workflow_create", "workflow_edit"}:
             result["sent_prompt"] = job.get("sent_prompt")

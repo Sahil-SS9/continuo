@@ -176,7 +176,7 @@ def _image_media_for_scope(owner_scope: str, limit: int, window: dict[str, int] 
             "item_id": job_id,
             "label": (mark and mark["name"]) or _job_label(_image_human_prompt(job_id, prompt)) or "Untitled",  # w35-ui-3 #11: never the JSON caption
             "prompt": prompt,
-            "render_spec": _job_render_spec(job),
+            "render_spec": _job_render_spec(job), **_job_sampling(job),
             "width": artifact.get("width") if type(artifact.get("width")) is int else artist.get("width"),
             "height": artifact.get("height") if type(artifact.get("height")) is int else artist.get("height"),
             "target_id": (job.get("provider") or {}).get("target_id"),

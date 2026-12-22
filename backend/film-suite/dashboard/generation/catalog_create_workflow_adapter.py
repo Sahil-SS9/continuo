@@ -140,8 +140,9 @@ class CatalogCreateWorkflowAdapter:
         scale = math.sqrt(values["megapixels"] * 1024 * 1024 / (a * b))
         return round(a * scale / multiple) * multiple, round(b * scale / multiple) * multiple
 
-    def static_health(self, request: dict, object_info: Mapping[str, Any]) -> dict:
-        graph = self.compile(request)
+    def static_health(self, request: dict, object_info: Mapping[str, Any], *, graph=None) -> dict:
+        transformed = graph is not None
+        graph = graph if transformed else self.compile(request)
         manifest, _ = self.load_assets(request["target_id"])
         missing_classes, missing_files, schema_mismatches = [], [], []
         for node in graph.values():
@@ -165,7 +166,7 @@ class CatalogCreateWorkflowAdapter:
         # w45-s1 item 1 (IMG-253): the one slot rule of the Qwen boundary (slot_problems): what this run sends must be
         # valid live (the run's own sampler / scheduler / file, PR #2 by @ShawnCRMer; numbers inside the live range and
         # grid); the recording's step, tooltip or default never refuse.
-        problems = _shared().slot_problems(graph, manifest, object_info)
+        problems = _shared().slot_problems(graph, manifest, object_info, transformed=transformed)
         schema_mismatches += [f"{p['class_type']}.{p['input']}" for p in problems]
         return {"state": "missing" if missing_classes or missing_files or schema_mismatches else "ready_static",
                 "missing_classes": sorted(set(missing_classes)), "missing_files": sorted(set(missing_files)),

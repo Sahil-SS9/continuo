@@ -114,6 +114,17 @@ def test_ranges_and_options_come_from_the_sources(api, full):
     assert row["tool"] == {"name": "continuo_voice_generate", "arg": "values.speed"}
 
 
+def test_image_sampling_rows_name_the_tool_arguments_and_model_limits(full):
+    turbo = one(full, page="image", target_id="krea2-turbo-t2i-create", key="passes")
+    flux = one(full, page="image", target_id="flux2-klein-9b-t2i-v1", key="sigmas")
+    qwen = one(full, page="image", target_id="qwen-image-2.1-create-pe-v3-v2", key="sigmas")
+    gpt = one(full, page="image", target_id="gpt-image-2-create-v1", key="passes")
+    assert turbo["tool"] == {"name": "continuo_image_submit", "arg": "passes"}
+    assert "Flux2Scheduler" in flux["off"]["create"]
+    assert qwen["depends"] == ["Denoise is 1"] and qwen["tool"]["arg"] == "sigmas"
+    assert "no local sampler" in gpt["off"]["create"]
+
+
 def test_every_row_carries_the_contract_fields(full):
     keys = {"page", "mode", "target_id", "key", "label", "kind", "default", "modes", "depends", "off", "graph", "route", "tool"}
     for row in full["values"]:

@@ -29,6 +29,13 @@ def compiler(target_id):
     return module.create_adapter()
 
 
+def normalize_sampling(target, controls, sampling):
+    defaults = {row["id"]: row["default"] for row in entries()[target][1]["descriptor"]["controls"]}
+    values = {**defaults, **controls}
+    image_sampling.admit(target, values, sampling)
+    return c.normalize_sampling(sampling, values["steps"])
+
+
 def build_snapshot(request, owned_references, basis, policy):
     target = request["target_id"]
     family, entry = entries()[target]
@@ -51,10 +58,11 @@ def build_snapshot(request, owned_references, basis, policy):
         if not loras or loras != request["loras"]:
             raise c.ContractError("workflow-loras-invalid")
         effective["loras"] = loras
-    sampling = None
-    if "sampling" in request:
-        image_sampling.admit(target, values, request["sampling"])
-        sampling = c.normalize_sampling(request["sampling"], values["steps"])
+    sampling = normalize_sampling(target, values, request["sampling"]) if "sampling" in request else None
+    if sampling and target in run.BEFORE_LAST_STEP:
+        for key in run.BEFORE_LAST_STEP[target]:
+            if key not in request["controls"]:
+                values[key] = min(values[key], values["steps"] - 1)
     adapter = compiler(target)
     run.compile_request(adapter, effective, sampling)
     width, height = adapter.output_size(run.strip(effective)[0], owned_references)

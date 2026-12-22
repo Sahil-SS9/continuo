@@ -408,6 +408,10 @@ def recipe_for(job: Mapping[str, Any], *, parent_sha256: str | None = None, mode
         out["settings"] = {k: imp.get(k) for k in ("file_name", "source_format", "bit_depth", "icc")}
         out["parent_sha256"] = parent_sha256 or imp.get("source_sha256")
         out["prompt"] = None
+    if "sampling" in effective:
+        from . import image_sampling
+        out["settings"].update(image_sampling.settings(effective))
+        out["apply"].update({name: effective["sampling"][name] for name in ("passes", "sigmas") if name in effective["sampling"]})
     return out
 
 
