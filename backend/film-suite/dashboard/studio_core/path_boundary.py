@@ -527,6 +527,9 @@ if os.name == "nt":
         ctypes.c_void_p,
     ]
     _SetNamedSecurityInfoW.restype = wintypes.DWORD
+    _SetFileSecurityW = _advapi32.SetFileSecurityW
+    _SetFileSecurityW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p]
+    _SetFileSecurityW.restype = wintypes.BOOL
     _GetAclInformation = _advapi32.GetAclInformation
     _GetAclInformation.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD]
     _GetAclInformation.restype = wintypes.BOOL
@@ -2309,8 +2312,9 @@ def _safe_json_loads(raw: bytes, *, object_pairs_hook: Any = None) -> Any:
         _raise("invalid_project", "manifest is not valid UTF-8 JSON")
 
 
-def ensure_private_node(path: os.PathLike[str] | str, *, directory: bool | None = None) -> None:
-    """Create/check a profile-private node with user-only permissions."""
+def ensure_private_node(path: os.PathLike[str] | str, *, directory: bool | None = None, shared: bool = False) -> None:
+    """Create/check a profile-private node with user-only permissions. ``shared``: a folder that also holds what is not
+    Continuo's (the Hermes home, plugin-data): on Windows only the folder itself is written, nothing below it."""
 
     target = _normalise_text_path(_path_text(path))
     _reject_reparse_components(target)
@@ -2329,7 +2333,7 @@ def ensure_private_node(path: os.PathLike[str] | str, *, directory: bool | None 
         if os.name != "nt":
             os.chmod(target, 0o600)
     if os.name == "nt":
-        _set_private_windows_acl(target, directory=bool(directory))
+        _set_private_windows_acl(target, directory=bool(directory), shared=shared)
 
 
 def _current_user_sid_string() -> str:
@@ -2481,7 +2485,7 @@ def _require_private_windows_acl(path: Path) -> None:
         _raise("private_state_unavailable", "private ACL verification failed")
 
 
-def _set_private_windows_acl(path: Path, *, directory: bool | None = None) -> None:
+def _set_private_windows_acl(path: Path, *, directory: bool | None = None, shared: bool = False) -> None:
     """Set and verify a protected DACL using current-user and SYSTEM SIDs.
 
     Applying an already-identical protected DACL via SetNamedSecurityInfoW is
@@ -2489,6 +2493,10 @@ def _set_private_windows_acl(path: Path, *, directory: bool | None = None) -> No
     Verification is cheap and is the same exact security predicate used after
     application, so short-circuit only when the existing ACL already satisfies
     it. A false/failed verification still takes the original repair+verify path.
+
+    Those seconds are its walk through every file below, which gets the rights anew. ``shared`` writes the same
+    descriptor with SetFileSecurityW, which has no such walk: files of Hermes and of other plugins keep theirs, and
+    their change time (Hermes loads a plugin again when its file changes). What is created later inherits as usual.
     """
 
     if os.name != "nt":
@@ -2558,15 +2566,18 @@ def _set_private_windows_acl(path: Path, *, directory: bool | None = None) -> No
         information = _DACL_SECURITY_INFORMATION | _PROTECTED_DACL_SECURITY_INFORMATION
         if not owner_is_current:
             information |= _OWNER_SECURITY_INFORMATION
-        status = _SetNamedSecurityInfoW(
-            str(path),
-            _SE_FILE_OBJECT,
-            information,
-            None if owner_is_current else owner,
-            None,
-            dacl,
-            None,
-        )
+        if shared:
+            status = 0 if _SetFileSecurityW(str(path), information, descriptor) else (ctypes.get_last_error() or 1)
+        else:
+            status = _SetNamedSecurityInfoW(
+                str(path),
+                _SE_FILE_OBJECT,
+                information,
+                None if owner_is_current else owner,
+                None,
+                dacl,
+                None,
+            )
         if status:
             _raise("private_state_unavailable", "private ACL could not be applied")
     finally:
@@ -2857,8 +2868,9 @@ def profile_identity_key(
     try:
         with _profile_identity_lock(data_dir):
             if os.name == "nt":
-                for parent in (profile_home, profile_home / "plugin-data", data_dir):
-                    ensure_private_node(parent, directory=True)
+                ensure_private_node(profile_home, directory=True, shared=True)
+                ensure_private_node(profile_home / "plugin-data", directory=True, shared=True)
+                ensure_private_node(data_dir, directory=True)
             _reject_reparse_components(data_dir)
             if key_path.exists() or key_path.is_symlink():
                 return _read_profile_identity_key(key_path)

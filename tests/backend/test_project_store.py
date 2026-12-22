@@ -1482,6 +1482,36 @@ class ProjectPathTests(unittest.TestCase):
         self.assertEqual(wrong_type.exception.code, "private_state_unavailable")
         self.assertEqual(path_boundary._inspect_private_windows_acl(file_path), before)
 
+    def test_windows_identity_key_protects_the_home_and_leaves_what_others_keep_below_it(self) -> None:
+        if os.name != "nt":
+            return
+        users = "S-1-5-32-545"  # stands for any right the home passed on before Continuo came
+        home = self.root / "fresh-home"
+        home.mkdir()
+        subprocess.run(["icacls", str(home), "/grant", f"*{users}:(OI)(CI)R", "/Q"], check=True, capture_output=True, timeout=30)
+        data = path_boundary._unprepared_profile_paths(home)[1]
+        page, other, own = home / "desktop-plugins" / "one" / "plugin.js", home / "plugin-data" / "other" / "keep.bin", data / "old.bin"
+        for file in (page, other, own):
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(b"keep")
+        before = {file: path_boundary._inspect_private_windows_acl(file) for file in (page, other, own)}
+        for snapshot in before.values():
+            self.assertIn(users, {ace["sid"] for ace in snapshot["aces"]})
+
+        key = path_boundary.profile_identity_key(home)
+
+        for folder in (home, home / "plugin-data", data):
+            self.assertTrue(path_boundary._verify_private_windows_acl(folder), folder.name)
+        # Rewriting every file below the home takes seconds in a real one, and Hermes takes the change of a plugin's file for
+        # an update and loads the page again under the artist's first click.
+        for file in (page, other):
+            self.assertEqual(path_boundary._inspect_private_windows_acl(file), before[file], file.name)
+        # Continuo's own folder still passes its rights on to what it already held.
+        self.assertNotIn(users, {ace["sid"] for ace in path_boundary._inspect_private_windows_acl(own)["aces"]})
+        with mock.patch.object(path_boundary, "_SetNamedSecurityInfoW", side_effect=AssertionError("already private")), \
+             mock.patch.object(path_boundary, "_SetFileSecurityW", side_effect=AssertionError("already private")):
+            self.assertEqual(path_boundary.profile_identity_key(home), key)
+
     def test_windows_private_acl_matrix_is_exact_and_effective(self) -> None:
         if os.name != "nt":
             return
