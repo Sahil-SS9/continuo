@@ -142,3 +142,33 @@ def test_unsupported_sampling_does_not_compile(monkeypatch, target, controls, re
     for field in fields:
         with pytest.raises(image.ContractError, match=reason):
             workflow.run.compile_request(adapter, request, {field: []})
+
+
+@pytest.mark.parametrize("controls,sampling,reason", [
+    ({"steps": 6, "switch_at": 2}, {"passes": PASSES}, "replaces the model's split"),
+    ({"steps": 6, "lcm_noise_end": .8}, {"passes": PASSES}, "replaces the model's split"),
+    ({"steps": 6, "switch_at": 0}, {"sigmas": CURVE}, "two nonempty passes"),
+    ({"steps": 1}, {"sigmas": [1, 0]}, "two nonempty passes"),
+])
+def test_h3_override_refuses_conflicting_or_empty_model_passes(controls, sampling, reason):
+    workflow, image, _, _ = modules()
+    descriptor = workflow.entries()[H3][1]["descriptor"]
+    request = {"target_id": H3, "schema": descriptor["request_schema"], "prompt": "Synthetic scarf",
+               "controls": controls, "references": []}
+    adapter = workflow.compiler(H3)
+    with pytest.raises(image.ContractError, match=reason):
+        workflow.build_snapshot({**request, "sampling": sampling}, [], BASIS, POLICY)
+    with pytest.raises(image.ContractError, match=reason):
+        workflow.run.compile_request(adapter, request, image.normalize_sampling(sampling, controls["steps"]))
+
+
+def test_one_step_h3_pass_does_not_inherit_the_model_split():
+    workflow, image, _, _ = modules()
+    descriptor = workflow.entries()[H3][1]["descriptor"]
+    request = {"target_id": H3, "schema": descriptor["request_schema"], "prompt": "Synthetic scarf",
+               "controls": {"steps": 1, "switch_at": 3, "second_pass_start": 4}, "references": []}
+    sampling = {"passes": [{"steps": 1, "sampler": "euler", "noise": True}]}
+    saved = workflow.build_snapshot({**request, "sampling": sampling}, [], BASIS, POLICY)
+    image.validate_snapshot(saved)
+    graph = workflow.run.compile_request(workflow.compiler(H3), request, image.normalize_sampling(sampling, 1))
+    assert len(by_class(graph, "SamplerCustomAdvanced")) == 1 and not by_class(graph, "SplitSigmas")

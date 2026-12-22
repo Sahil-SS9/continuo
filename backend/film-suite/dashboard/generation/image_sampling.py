@@ -37,15 +37,36 @@ def admit(target, controls, sampling):
         raise ContractError(reason)
 
 
+def h3_offsets(controls, defaults, sampling):
+    """The model split stays only when the request does not replace the passes."""
+    steps = controls.get("steps", defaults["steps"])
+    if type(steps) is not int or steps < 1:
+        return {}  # the base adapter owns invalid step values
+    default_switch = min(defaults["switch_at"], steps - 1)
+    switch = controls.get("switch_at", default_switch)
+    if "passes" in sampling:
+        noise_keys = ("lcm_noise", "lcm_noise_end")
+        if switch not in (default_switch, defaults["switch_at"]) or any(
+                controls.get(key, defaults[key]) != defaults[key] for key in noise_keys):
+            raise ContractError("The pass list replaces the model's split and LCM settings")
+        switch = default_switch
+    elif type(switch) is not int or not 0 < switch < steps:
+        raise ContractError("MiniMax-H3-Image uses two nonempty passes with a drawn curve")
+    return {"switch_at": switch, "second_pass_start": min(defaults["second_pass_start"], steps - 1)}
+
+
 def descriptor(target, sampler_options=()):
     if target not in SUPPORTED:
         return {key: {"available": False, "reason": REFUSALS.get(target, NO_SAMPLING)} for key in ("passes", "sigmas")}
     limits = {QWEN: "Denoise is 1", H3: "Megapixels is at most 16"}
     row = {"passes": {"available": True, "max": native.PASS_MAX, "steps": "sum equals run steps", "first_noise": True},
            "sigmas": {"available": True, "length": "steps + 1", "order": "strictly falling from at most 1 to 0"},
+           "base_curve": {P_H3: "model_grid", FLUX2: "model_scheduler"}.get(target, "scheduler"),
            "inference_tested": False}
     if target in limits:
         row["condition"] = limits[target]
+    if target == H3:
+        row["sigmas"]["condition"] = "Without a pass list, the model split has two nonempty passes"
     if target == FLUX2:
         row["sigmas"] = {"available": False, "reason": FLUX2_CURVE}
     if {"dpm_2", "dpm_2_ancestral", "uni_pc", "uni_pc_bh2"}.intersection(sampler_options):
@@ -55,8 +76,12 @@ def descriptor(target, sampler_options=()):
 
 def settings(effective):
     sampling = effective.get("sampling")
-    return {"sampling": {**sampling, "sampler_overridden": "passes" in sampling,
-                         "scheduler_overridden": "sigmas" in sampling}} if sampling is not None else {}
+    if sampling is None:
+        return {}
+    result = {**sampling, "sampler_overridden": "passes" in sampling, "scheduler_overridden": "sigmas" in sampling}
+    if effective.get("workflow", {}).get("target_id") == H3 and "passes" in sampling:
+        result["overridden_controls"] = ["switch_at", "lcm_noise", "lcm_noise_end"]
+    return {"sampling": result}
 
 
 def _wire(graph, old, new):

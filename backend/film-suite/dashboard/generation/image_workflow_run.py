@@ -217,6 +217,9 @@ def compile_request(adapter: Any, request: Mapping[str, Any], sampling: Mapping[
     if sampling is not None:
         from . import image_sampling
         image_sampling.admit(target, request["controls"], sampling)
+        if target == image_sampling.H3:
+            from .image_workflow_contract import sampling_defaults
+            base["controls"].update(image_sampling.h3_offsets(base["controls"], sampling_defaults(target), sampling))
     graph = adapter.compile(base)
     if loras:
         graph = apply_loras(graph, target, normalize_loras(loras))

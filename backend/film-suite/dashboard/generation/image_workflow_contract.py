@@ -29,11 +29,18 @@ def compiler(target_id):
     return module.create_adapter()
 
 
+def sampling_defaults(target):
+    return {row["id"]: row["default"] for row in entries()[target][1]["descriptor"]["controls"]}
+
+
 def normalize_sampling(target, controls, sampling):
-    defaults = {row["id"]: row["default"] for row in entries()[target][1]["descriptor"]["controls"]}
+    defaults = sampling_defaults(target)
     values = {**defaults, **controls}
     image_sampling.admit(target, values, sampling)
-    return c.normalize_sampling(sampling, values["steps"])
+    normalized = c.normalize_sampling(sampling, values["steps"])
+    if target == image_sampling.H3:
+        image_sampling.h3_offsets(controls, defaults, normalized)
+    return normalized
 
 
 def build_snapshot(request, owned_references, basis, policy):
@@ -58,11 +65,9 @@ def build_snapshot(request, owned_references, basis, policy):
         if not loras or loras != request["loras"]:
             raise c.ContractError("workflow-loras-invalid")
         effective["loras"] = loras
-    sampling = normalize_sampling(target, values, request["sampling"]) if "sampling" in request else None
-    if sampling and target in run.BEFORE_LAST_STEP:
-        for key in run.BEFORE_LAST_STEP[target]:
-            if key not in request["controls"]:
-                values[key] = min(values[key], values["steps"] - 1)
+    sampling = normalize_sampling(target, request["controls"], request["sampling"]) if "sampling" in request else None
+    if sampling and target == image_sampling.H3:
+        values.update(image_sampling.h3_offsets(request["controls"], sampling_defaults(target), sampling))
     adapter = compiler(target)
     run.compile_request(adapter, effective, sampling)
     width, height = adapter.output_size(run.strip(effective)[0], owned_references)
