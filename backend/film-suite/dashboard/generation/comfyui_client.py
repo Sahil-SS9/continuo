@@ -32,6 +32,7 @@ from typing import Any, Mapping
 from .bounded_download import DownloadError, ExclusiveSink
 
 from .comfy_endpoint import DEFAULT_ORIGIN, engine_answered, engine_graph, job_origin, names_model_folders  # noqa: F401 - DEFAULT_ORIGIN stays exported
+from .comfy_endpoint import picture_text_in_scope
 from .comfy_endpoint import MAX_JSON_BYTES  # the most of a JSON answer read, here and by comfy_endpoint.stop_prompt
 import importlib.util as _idle_util
 import pathlib as _idle_path
@@ -499,6 +500,8 @@ class ComfyUIClient:
         body: dict[str, Any] = {"prompt": prompt}
         if client_id is not None:
             body["client_id"] = client_id
+        if picture_text_in_scope():  # written into the result by the engine itself (comfy_endpoint.picture_text)
+            extra_data = {**(extra_data or {}), "extra_pnginfo": picture_text_in_scope()}
         if extra_data is not None:
             body["extra_data"] = extra_data
         try:

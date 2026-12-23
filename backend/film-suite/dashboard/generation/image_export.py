@@ -9,7 +9,9 @@ Pillow cannot build (ImageCms.createProfile knows sRGB, LAB and XYZ only), so it
 
 The recipe (``studio.image-recipe/1``: model, prompt, seed, settings, parent sha256) rides
 in the file when metadata is on: PNG iTXt ``studio.image-recipe``, JPEG/WebP/TIFF XMP
-(``filmsuite:recipe`` in the Film Suite namespace).  ``read_recipe`` finds it in any of
+(``filmsuite:recipe`` in the Film Suite namespace).  A PNG export also keeps the source
+picture's node graph chunks; an engine-made picture carries the recipe from the start
+(``engine_text``).  ``read_recipe`` finds it in any of
 them, so a dropped file can answer the settings it was made with.
 
 PNG and TIFF are written by this module (Pillow cannot write 48/64-bit RGB(A)); JPEG and
@@ -158,7 +160,23 @@ def _chunk(kind: bytes, data: bytes) -> bytes:
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
 
-def _png(arr: Any, alpha: bool, icc: bytes | None, recipe: str | None) -> bytes:
+def _recipe_chunk(recipe: str) -> bytes:
+    """iTXt, compressed: keyword, flag 1, method 0, empty language and translated keyword."""
+    return _chunk(b"iTXt", PNG_KEY.encode("latin-1") + b"\x00\x01\x00\x00\x00" + zlib.compress(recipe.encode("utf-8"), 9))
+
+
+def _graph_chunks(png: bytes) -> list[bytes]:
+    """The text chunks in which a picture carries its node graph (``prompt``, ``workflow``), byte for byte."""
+    found, pos = [], len(_PNG_SIG)
+    while pos + 12 <= len(png):
+        end = pos + 12 + struct.unpack(">I", png[pos:pos + 4])[0]
+        if png[pos + 4:pos + 8] in (b"tEXt", b"zTXt", b"iTXt") and png[pos + 8:end - 4].partition(b"\x00")[0] in (b"prompt", b"workflow"):
+            found.append(png[pos:end])
+        pos = end
+    return found
+
+
+def _png(arr: Any, alpha: bool, icc: bytes | None, recipe: str | None, graph: list[bytes]) -> bytes:
     np, _, _ = _imports()
     height, width, channels = arr.shape
     depth = 16 if arr.dtype == np.uint16 else 8
@@ -167,8 +185,9 @@ def _png(arr: Any, alpha: bool, icc: bytes | None, recipe: str | None) -> bytes:
     out = [_PNG_SIG, _chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, depth, 6 if alpha else 2, 0, 0, 0))]
     if icc:
         out.append(_chunk(b"iCCP", b"sRGB\x00\x00" + zlib.compress(icc, 9)))
-    if recipe is not None:  # iTXt, compressed: keyword, flag 1, method 0, empty language and translated keyword
-        out.append(_chunk(b"iTXt", PNG_KEY.encode("latin-1") + b"\x00\x01\x00\x00\x00" + zlib.compress(recipe.encode("utf-8"), 9)))
+    out.extend(graph)
+    if recipe is not None:
+        out.append(_recipe_chunk(recipe))
     out.append(_chunk(b"IDAT", zlib.compress(raw, 6)))
     out.append(_chunk(b"IEND", b""))
     return b"".join(out)
@@ -243,7 +262,8 @@ def encode(source_png: bytes, settings: Mapping[str, Any], recipe: Mapping[str, 
     arr, alpha = _pixels(source_png, settings["width"], settings["height"], depth)
     warnings: list[str] = []
     if fmt == "png":
-        data = _png(arr, alpha, icc, text)
+        # A picture flattened by the page has no graph to copy; the published one brings the engine's.
+        data = _png(arr, alpha, icc, text, _graph_chunks(source_png) if text is not None else [])
     elif fmt == "tiff":
         data = _tiff(arr, alpha, icc, xmp_packet(text) if text is not None else None)
     else:
@@ -415,5 +435,20 @@ def recipe_for(job: Mapping[str, Any], *, parent_sha256: str | None = None, mode
     return out
 
 
+# --- the recipe in the picture as it is made ----------------------------------------------------
+def engine_text(job: Mapping[str, Any]) -> dict[str, Any]:
+    """What the engine writes into the picture beside its own ``prompt`` graph (``extra_pnginfo``), so the file is
+    complete when it is made and no stored file is rewritten. Never raises: a missing recipe never stops a run."""
+    try:
+        recipe = recipe_for(job)
+        recipe.pop("picture_sha256")  # a file cannot name its own hash
+        if recipe["operation"] == "compose":  # the page's note on a composed picture is open-ended: not copied
+            recipe["settings"] = {"kind": recipe["settings"].get("kind")}
+        small = len(json.dumps(recipe, ensure_ascii=False).encode("utf-8")) <= RECIPE_MAX_BYTES
+        return {PNG_KEY: recipe} if small else {}
+    except Exception:  # noqa: BLE001 - a picture without its recipe is better than no picture
+        return {}
+
+
 __all__ = ["COLOR_PROFILES", "ExportError", "FORMATS", "P3_REASON", "PNG_KEY", "RECIPE_SCHEMA", "REQUEST_SCHEMA", "SIZE_MODES",
-           "XMP_NS", "encode", "file_facts", "normalize", "read_recipe", "recipe_for", "srgb_profile", "xmp_packet"]
+           "XMP_NS", "encode", "engine_text", "file_facts", "normalize", "read_recipe", "recipe_for", "srgb_profile", "xmp_packet"]

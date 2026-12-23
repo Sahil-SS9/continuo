@@ -91,6 +91,8 @@ if not hasattr(_STATE, "answered"):
 if not hasattr(_STATE, "job_engine"):
     # The engine of the job whose requests run in this context (job_engine); one variable for every copy of this file.
     _STATE.job_engine = contextvars.ContextVar("film_suite_comfy_job_engine", default=None)
+if not hasattr(_STATE, "picture_text"):
+    _STATE.picture_text = contextvars.ContextVar("film_suite_comfy_picture_text", default=None)  # picture_text()
 
 # BCK-249: the client id this process sends with its prompts and listens under. ComfyUI sends a prompt's progress and
 # preview frames only to the websocket whose clientId is the prompt's client_id, and a second websocket with the same
@@ -431,6 +433,21 @@ def engine_in_use() -> str | None:
 
 
 @contextlib.contextmanager
+def picture_text(entries: Mapping[str, object]):
+    """Text a ComfyUI writes into the pictures of every prompt submitted inside (``extra_pnginfo``, one PNG chunk per
+    key), so a file is complete from the moment it exists. The scope belongs to the calling task, as job_engine's."""
+    token = _STATE.picture_text.set(dict(entries))
+    try:
+        yield
+    finally:
+        _STATE.picture_text.reset(token)
+
+
+def picture_text_in_scope() -> dict[str, object] | None:
+    return _STATE.picture_text.get()
+
+
+@contextlib.contextmanager
 def job_engine(origin: object):
     """Every request a ComfyUI client makes inside goes to ``origin``, the address a job was posted to, so the job's
     polls, results and cancel reach the engine that took it also after the address setting changed. ``origin`` is
@@ -624,7 +641,7 @@ def forget() -> None:
 __all__ = [
     "CLIENT_ID_PREFIX", "DEFAULT_ORIGIN", "DESKTOP_ORIGIN", "ENV", "LOCAL_CANDIDATES", "ask", "comfy_label", "comfy_origin", "comfy_ws_url",
     "is_product_client_id", "process_client_id",
-    "block", "configured_origin", "current_label", "engine_state", "forget", "invalid_reason", "is_engine_label", "is_loopback_host", "label_of", "normalize", "origin_source",
+    "block", "picture_text", "picture_text_in_scope", "configured_origin", "current_label", "engine_state", "forget", "invalid_reason", "is_engine_label", "is_loopback_host", "label_of", "normalize", "origin_source",
     "plugin_setting", "reachable", "setting_text", "tried_labels", "unreachable_reason",
     "MISS_SECONDS", "MODEL_FILE_SUFFIXES", "SYSTEM_SECONDS", "engine_graph", "engine_separator", "engine_spelling", "engine_system",
     "model_file", "model_file_input", "model_listed", "model_path", "names_model_folders", "same_graph",

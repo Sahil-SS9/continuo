@@ -140,7 +140,8 @@ class ImageProducerCoordinator:
             await self._ledger(self.store.keep_engine, job["image_producer_job_id"], engine)
             job = await self._ledger(self.store.record_submission_attempt, job["image_producer_job_id"])
             try:
-                with comfy_endpoint.job_engine(engine):
+                from . import image_export  # here, so loading the coordinator alone needs no exporter
+                with comfy_endpoint.job_engine(engine), comfy_endpoint.picture_text(image_export.engine_text(job)):
                     outcome = await self.adapter.submit(
                         image_producer_job_id=job["image_producer_job_id"],
                         request_snapshot=job["request_snapshot"],
