@@ -97,6 +97,9 @@ you changed the scene or the cut since then, the edit is refused and nothing is 
 
 After updating, restart Hermes and the desktop app together so both use the same version of Continuo.
 
+Removing Continuo from Hermes deletes its plugin settings but leaves projects, pictures and takes in place.
+Updating Continuo keeps its settings.
+
 ## Install
 
 ### Requirements
