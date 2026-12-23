@@ -636,7 +636,7 @@
         "model_evidence.v1.json": "9014c602b2aa1b307ed03575f0da3c2e5f84cb66d6eb366f772e39a14e0bb799",
         "model_fetch.py": "2dc32b319230bdccee12323919f3fa023c032143d29236f54d7faa424f2e5be3",
         "node_packages.py": "8c94b95d289e2b695aae2e0aa16c311ca0c9fedf2e92d1b0c0b18d2dae41d6d3",
-        "open_takes.py": "bf536e3c209abc4625da41883dcf042031641dfabd8bd794657a53636822f760",
+        "open_takes.py": "d27bc3e7fd9ebac291b5192f2cf973ec33d8ca9ff4553dba7785f39e3dbf6e33",
         "p_h3_image_edit_adapter.py": "8891aa6ba2589c15bcc70163401ad933bf5c0d0f28a8d48ccc19386b6541a564",
         "p_h3_image_workflow_adapter.py": "46f35efa480f967540ad69e6106d960cf1a2f7ad73319fdc28145c1326fa4a5d",
         "paid/__init__.py": "7a03fc21f5bd392005d7ab1159a825865fc448b114b567a84d33347fa9aac130",
