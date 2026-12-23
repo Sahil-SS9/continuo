@@ -164,6 +164,79 @@ def test_clock_bars_on_the_beat_grid():
     assert clock.public()["bars"] == [{"n": 1, "t": 0.0}, {"n": 2, "t": 2.0}, {"n": 3, "t": 4.0}]
 
 
+@pytest.mark.parametrize("site", ["engine", "map"])
+@pytest.mark.parametrize("fault", [PermissionError(13, "denied"), OSError(0, "sharing violation")], ids=["permission", "sharing"])
+def test_song_map_read_recovers_in_the_first_reply_off_the_event_loop(api, env, monkeypatch, site, fault):
+    if not isinstance(fault, PermissionError):
+        fault.winerror = 32
+    _install_fake(env.edir)
+    sm = api._song_map_module
+    _, engine_sha = sm.locate()
+    digest = sm.sha256_file(env.song)
+    cache = sm.cache_path(api._song_map_cache_dir(), digest, engine_sha)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    stored = {"schema": sm.SCHEMA, "track_sha256": digest, "engine_sha256": engine_sha,
+              "lyrics_sha256": "a" * 64, "duration": 6.0, "tracks": []}
+    cache.write_text(json.dumps(stored), encoding="utf-8")
+    args = {"song": str(env.song), "approved_roots": [str(env.folder)]}
+    expected = env.call("continuo_song_map_read", **args)
+    assert expected["ok"] and expected["data"]["map"]["track_sha256"] == digest
+
+    target, method = (env.edir / "engine.json", "read_bytes") if site == "engine" else (cache, "read_text")
+    original = getattr(Path, method)
+    reads, delays = [], []
+
+    def read(path, *args, **kwargs):
+        if path == target:
+            reads.append(path)
+            if len(reads) == 1:
+                raise fault
+        return original(path, *args, **kwargs)
+
+    def sleep(delay):
+        with pytest.raises(RuntimeError, match="no running event loop"):
+            asyncio.get_running_loop()
+        delays.append(delay)
+
+    monkeypatch.setattr(Path, method, read)
+    monkeypatch.setattr(sm._win_io, "_WINDOWS", True)
+    monkeypatch.setattr(sm._win_io, "_sleep", sleep)
+    assert env.call("continuo_song_map_read", **args) == expected
+    assert len(reads) == (3 if site == "engine" else 2) and delays == [sm._win_io.DELAYS[0]]
+    assert env.runs() == []
+
+
+@pytest.mark.parametrize("site", ["engine", "map"])
+@pytest.mark.parametrize("state", ["missing", "malformed", "still_locked"])
+def test_song_map_file_read_preserves_misses_and_bounds_contention(tmp_path, monkeypatch, site, state):
+    sm = _module()
+    _install_fake(tmp_path)
+    monkeypatch.setenv("FILM_SUITE_SONG_ENGINE_DIR", str(tmp_path))
+    _, engine_sha = sm.locate()
+    digest = "a" * 64
+    path, method, action, expected = (tmp_path / "engine.json", "read_bytes", sm.locate, (None, None)) if site == "engine" else (
+        sm.cache_path(tmp_path, digest, engine_sha), "read_text", lambda: sm.read_cached(tmp_path, digest), None)
+    path.write_text("{", encoding="utf-8")
+    if state == "missing":
+        path.unlink()
+    original = getattr(Path, method)
+    attempts, delays = [], []
+
+    def read(file, *args, **kwargs):
+        if file == path:
+            attempts.append(file)
+            if state == "still_locked":
+                raise PermissionError(13, "denied")
+        return original(file, *args, **kwargs)
+
+    monkeypatch.setattr(Path, method, read)
+    monkeypatch.setattr(sm._win_io, "_WINDOWS", True)
+    monkeypatch.setattr(sm._win_io, "_sleep", delays.append)
+    assert action() == expected
+    assert delays == (list(sm._win_io.DELAYS) if state == "still_locked" else [])
+    assert len(attempts) == len(delays) + 1 and sum(delays) <= sm._win_io.BUDGET_SECONDS
+
+
 def test_not_installed_names_every_track(api, env):
     out = env.call("continuo_song_map_read", song=str(env.song), approved_roots=[str(env.folder)])["data"]
     assert out["schema"] == "studio.song-map/1" and out["engine"]["installed"] is False

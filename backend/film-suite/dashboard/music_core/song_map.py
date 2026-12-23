@@ -126,7 +126,7 @@ def locate() -> tuple[dict[str, Any] | None, str | None]:
     """(engine record, sha256 of engine.json) or (None, None) when absent or incomplete."""
     path = engine_dir() / "engine.json"
     try:
-        raw = path.read_bytes()
+        raw = _win_io.read_bytes(path)
         record = json.loads(raw.decode("utf-8"))
     except (OSError, ValueError):
         return None, None

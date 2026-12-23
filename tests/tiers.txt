@@ -450,6 +450,7 @@ tests/backend/test_song_map.py::test_clock_bars_on_the_beat_grid | core | runs o
 tests/backend/test_song_map.py::test_onset_f_matches_one_to_one | core | runs on the core machine (nothing beyond ci/requirements.txt)
 tests/backend/test_song_map.py::test_real_engine_drums_g3_under_music | local | needs a GPU engine, the private overlay, a Chrome/Playwright browser or a model file (not in CI)
 tests/backend/test_song_map.py::test_real_engine_words_g2_start_median | local | needs a GPU engine, the private overlay, a Chrome/Playwright browser or a model file (not in CI)
+tests/backend/test_song_map.py::test_song_map_file_read_preserves_misses_and_bounds_contention | core | uses synthetic files and injects read errors
 tests/backend/test_style_legacy_root.py::LegacyHomeRouteTests::test_lora_cache_stays_in_the_legacy_root_and_style_thumbs_keep_loading | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_style_legacy_root.py::LegacyHomeRouteTests::test_style_thumbs_survive_a_stray_film_suite_root | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_style_routes.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
