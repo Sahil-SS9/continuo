@@ -99,6 +99,11 @@ def load_repository_plugin_api() -> ModuleType:
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     _repository_previews.add(module._IMAGE_PREVIEW_HUB)
+    # The picture follower looks every few seconds on its own thread. A slow test with an open picture job would meet it
+    # by chance (it fetched one of four pictures that one Jobs list call was to fetch). A test about it sets the pace;
+    # the shipped one stays readable.
+    module.SHIPPED_IMAGE_FOLLOW_SECONDS = module._IMAGE_FOLLOW_SECONDS
+    module._IMAGE_FOLLOW_SECONDS = 3600.0
     return module
 
 
@@ -107,6 +112,18 @@ def close_repository_previews() -> None:
         thread = hub._thread
         if thread is not None and thread.is_alive():
             hub.close()
+
+
+def stop_repository_image_follower() -> None:
+    """End a picture follower a test left waiting, whichever loaded backend started it (they share one state)."""
+    state = getattr(sys.modules.get("_film_suite_image_follower"), "state", None)
+    if state is None:
+        return
+    with state.lock:
+        thread, stop = state.thread, state.stop
+    if thread is not None and thread.is_alive():
+        stop.set()
+        thread.join(10)
 
 
 def run_async(awaitable):

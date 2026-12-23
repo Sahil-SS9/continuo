@@ -1,8 +1,8 @@
-"""Whether a restart left a local video take behind, told from its two stores without the backend.
+"""Whether a restart left a local video take or a picture behind, told from their stores without the backend.
 
-Plugin registration resumes such a take (video_line_1._vq_on_startup), and that needs the whole backend, which takes
+Plugin registration resumes such work (video_line_1._vq_on_startup), and that needs the whole backend, which takes
 seconds to import. A start with nothing to resume is the usual one, so registration looks here first. This module
-changes no row, loads by path, and needs the standard library alone. A store it cannot read counts as holding a take: the
+changes no row, loads by path, and needs the standard library alone. A store it cannot read counts as holding work: the
 backend then decides, as it does for every store.
 """
 from __future__ import annotations

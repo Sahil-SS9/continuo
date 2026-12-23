@@ -576,6 +576,7 @@ def simulated_hour(size, scopes_count, *, recover_after=None, unreadable=False, 
     loop = asyncio.new_event_loop()
     try:
         with (mock.patch.object(api, "_IMAGE_FOLLOW", state),
+              mock.patch.object(api, "_IMAGE_FOLLOW_SECONDS", api.SHIPPED_IMAGE_FOLLOW_SECONDS),
               mock.patch.object(api, "_active_hermes_home", return_value=home),
               mock.patch.object(api, "_image_follow_scopes", list_scopes),
               mock.patch.object(api, "_image_follow_services", return_value=(handoff, jobs, store)),

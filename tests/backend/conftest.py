@@ -30,7 +30,8 @@ import pytest
 # which the in-repository guard sets once for its whole session and every child process.
 REPOSITORY_ROOT_ENV = "FILM_SUITE_TEST_REPOSITORY_ROOT"
 try:
-    from tests.backend.helpers import add_hermes_agent_to_sys_path, close_repository_previews, repository_root
+    from tests.backend.helpers import (add_hermes_agent_to_sys_path, close_repository_previews, repository_root,
+                                       stop_repository_image_follower)
 except ModuleNotFoundError:  # the guard copied outside this repository (test_leak_guard's planted runs)
     def add_hermes_agent_to_sys_path() -> None:
         return None
@@ -40,6 +41,9 @@ except ModuleNotFoundError:  # the guard copied outside this repository (test_le
         return Path(os.environ[REPOSITORY_ROOT_ENV])
 
     def close_repository_previews() -> None:
+        pass
+
+    def stop_repository_image_follower() -> None:
         pass
 os.environ[REPOSITORY_ROOT_ENV] = str(repository_root())
 
@@ -315,9 +319,10 @@ def _env_delta(before: dict[str, str], after: dict[str, str]) -> list[str]:
 
 
 @pytest.fixture(autouse=True)
-def _stop_repository_preview_readers():
+def _stop_repository_background_readers():
     yield
     close_repository_previews()  # a real hub outlives the tool or request loop used by a test
+    stop_repository_image_follower()  # as does the thread that follows open pictures
 
 
 @pytest.fixture(scope="module", autouse=True)
