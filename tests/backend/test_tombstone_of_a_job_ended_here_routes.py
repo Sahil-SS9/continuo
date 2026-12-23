@@ -605,6 +605,10 @@ class ImageTombstoneTests(_Engines, unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         _truth.JobTruthTests.setUp(self)
+        # The live preview follows the address in use; its reader would open a socket at B, which these tests keep silent.
+        reader = mock.patch.object(self.api._IMAGE_PREVIEW_HUB, "ensure_started", return_value=None)
+        reader.start()
+        self.addCleanup(reader.stop)
         endpoint = self.api._comfy_endpoint_module
         endpoint.forget()
         self.addCleanup(endpoint.forget)
