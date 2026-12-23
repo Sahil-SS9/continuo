@@ -82,19 +82,23 @@ Hermes uses the same project and the same job list as you. When it rewrites a sc
 shows the change with before and after, and Undo takes it back. Each edit from Hermes names the revision it read. If
 you changed the scene or the cut since then, the edit is refused and nothing is saved.
 
-## Changes in 1.2.13
+## Changes in 1.2.14
 
-- **Finished pictures arrive without an open page.** Continuo now fetches a finished picture into the project with no
-  Continuo page open, and after a restart of Hermes. Before, the file waited in ComfyUI's temp folder until a page or a
-  Hermes tool asked for it, and ComfyUI empties that folder at its next start. If Hermes was restarted or could not reach
-  ComfyUI in between, the picture can arrive without its step history.
-- **Model files of Krea 2.** The lists no longer offer 16 audio and video files that Continuo knows. A file it does not
-  know stays, so your own fine-tunes do. A saved recipe that names one of the 16 shows it as missing.
-- **MiniMax H3 Image on an older ComfyUI.** The message now names the ComfyUI version the model needs beside the missing
-  node.
-- **Picture settings through Hermes.** When a value is refused, Hermes gets the values or the range the model takes.
-- **Going back to 1.2.11.** Its Image page sets a picture made with split steps or with a noise curve of its own aside.
-  The other pictures stay, and this version shows them all again.
+- **Hermes plans the camera.** Its instructions now ask it to settle a shot first: camera position and height,
+  distance, lens, hold or move, with a short reason. It writes the camera sentence into the video prompt, where you can
+  read it.
+- **Pictures carry how they were made. Check this before you share one.** A new picture made by ComfyUI holds
+  ComfyUI's node graph and Continuo's recipe inside the file, and the recipe contains your prompt. Anyone who gets the
+  file can read it. A PNG export keeps the graph. An export with metadata off carries neither. A version you accept in
+  Edit does not carry the graph that painted it. A ComfyUI started with `--disable-metadata` writes nothing into its
+  pictures. Older pictures are not changed. GPT Image originals carry no recipe, their exports do.
+- **Hermes checks and exports the saved cut** without sending the whole cut back first.
+- **Waiting for the GPU.** Beat analysis looks at ComfyUI's queue right before it starts. A stem separation that waits
+  in that queue now tells Hermes so. The Audio page shows a percentage as before.
+- **Song maps on Windows.** A finished song map is no longer reported missing when the song engine's record file is
+  locked for a moment.
+- **Video finishing.** The model list Hermes reads now says that Continuo does not offer Time 2x/3x, de-rope, Ref2V
+  upscale, LMS sharpening or audio refine.
 
 After updating, restart Hermes and the desktop app together so both use the same version of Continuo.
 
