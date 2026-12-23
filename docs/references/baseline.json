@@ -41,7 +41,7 @@
     "plugin_manifest": {
       "repository_path": "backend/film-suite/plugin.yaml",
       "live_path_relative_to_hermes_home": "plugins/film-suite/plugin.yaml",
-      "sha256": "4afa2f0ae1f79c562ea96db3ac7c25e96c887bead38c6870c222b80e300c823b"
+      "sha256": "36d5dfca38d9fd9445b44b1ed3ffd441226c1475a30ef293f67b27b57804a20b"
     },
     "dashboard_manifest": {
       "repository_path": "backend/film-suite/dashboard/manifest.json",
@@ -636,7 +636,7 @@
         "lora_library.py": "eadbd3c1f40747c8df13cfdc3ba355cd6a4bb31715d6964d530aed99a2a51a91",
         "model_availability.py": "19c141ce8d7e19f135388f29106a40c6c1933cd984040d5c48a8fa9092ce2c82",
         "model_catalog.py": "c016360ccec4f8bd61bb0ffe1d1c79ff7abff6a76a7f6ea55f02b2bcf9f36036",
-        "model_catalog.v1.json": "98353e2e36396a5ef3bdddeec8e3e45291eacce344aa920883f17164f8d578f9",
+        "model_catalog.v1.json": "627f7d905dafafeea934a1ce8390ba3fceed020e4f0496798028d25a542ddd46",
         "model_choice.py": "95d87d3bc01a9cc1c1ad311c1c6899a4d058b2210f831f21b2ca819b4cc581a0",
         "model_evidence.v1.json": "9014c602b2aa1b307ed03575f0da3c2e5f84cb66d6eb366f772e39a14e0bb799",
         "model_fetch.py": "2dc32b319230bdccee12323919f3fa023c032143d29236f54d7faa424f2e5be3",
