@@ -558,6 +558,10 @@ def _vq_on_startup() -> None:
         pass
     # A take left open in the ledger is followed to its end with no page open (video_line_engine_1.py).
     globals().get("_vt_watch_open", lambda: None)()
+    try:
+        _image_follow_start(startup=True)
+    except Exception:  # noqa: BLE001 - startup must not depend on the picture ledger
+        pass
 
 
 router.on_startup.append(_vq_on_startup)

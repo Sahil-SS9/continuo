@@ -41,6 +41,8 @@ def _announce_image_jobs(changes: Any, owner_scope: Any = None) -> None:
         # CUT-129: a picture made for a clip's place joins it, also when the change is reported as a new job that is
         # already published (projects/timeline_place_jobs_1.py; never raises).
         _timeline_place_jobs_after_image(changes, owner_scope)
+        if any(after in _IMAGE_FOLLOW_STATES for _id, _before, after in changes or ()):
+            _image_follow_start()
     except Exception:  # noqa: BLE001 - an event never fails a route
         pass
 

@@ -134,6 +134,7 @@ tests/backend/test_image_film_composition_root.py::test_actual_hermes_constants_
 tests/backend/test_image_film_composition_root.py::test_actual_hermes_constants_resolver_failure_maps_generic_unavailable[RuntimeError] | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_image_film_composition_root.py::test_real_plugin_factory_and_direct_access_complete_without_lock_inversion | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_image_film_composition_root.py::test_root_actual_hermes_constants_resolver_rejects_post_anchor_switch | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
+tests/backend/test_image_follower.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_image_geometry_jobs.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_image_import.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_image_job_truth.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages

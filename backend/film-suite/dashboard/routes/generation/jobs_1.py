@@ -364,20 +364,23 @@ def _ready_collect_clock() -> float:
 
 
 def _oldest_owned_collect_rows(owner_scope: str, jobs: Any, states: Any,
-                               exclude: set[str] | None = None) -> list[dict[str, Any]]:
+                               exclude: set[str] | None = None, *, unfinished: bool = False,
+                               after: str | None = None) -> list[dict[str, Any]]:
     """Select bounded pending work independently of the profile-wide display window."""
     connection = jobs._connect()
     try:
         connection.execute("ATTACH DATABASE ? AS owners", (str(states._index.path),))
         connection.execute("CREATE TEMP TABLE excluded_jobs (id TEXT PRIMARY KEY)")
         connection.executemany("INSERT OR IGNORE INTO excluded_jobs VALUES (?)", ((job_id,) for job_id in (exclude or ())))
+        selected = "'queued', 'running'" if unfinished else "'ready', 'ingested'"
         rows = connection.execute(
             "SELECT j.* FROM image_producer_jobs j "
             "LEFT JOIN owners.image_context_owners o ON o.context_id = "
             "json_extract(j.request_snapshot_json, '$.context_basis.context_id') "
-            "WHERE j.state IN ('ready', 'ingested') AND COALESCE(o.owner_scope, 'film_owner:scratch') = ? "
+            f"WHERE j.state IN ({selected}) AND COALESCE(o.owner_scope, 'film_owner:scratch') = ? "
             "AND NOT EXISTS (SELECT 1 FROM excluded_jobs x WHERE x.id = j.image_producer_job_id) "
-            "ORDER BY j.rowid ASC LIMIT 200", (owner_scope,),
+            "ORDER BY j.rowid <= COALESCE((SELECT rowid FROM image_producer_jobs WHERE image_producer_job_id = ?), 0), "
+            "j.rowid ASC LIMIT 200", (owner_scope, after),
         ).fetchall()
         result = []
         owned_contexts = set()
@@ -397,7 +400,8 @@ def _oldest_owned_collect_rows(owner_scope: str, jobs: Any, states: Any,
 
 
 async def _collect_owned_ready_image_jobs(owner_scope: str, rows: list[dict[str, Any]] | None = None,
-                                          services: tuple[Any, Any, Any] | None = None) -> list[str]:
+                                          services: tuple[Any, Any, Any] | None = None, *,
+                                          observed: dict[str, Any] | None = None) -> list[str]:
     handoff, jobs, states = services or await asyncio.to_thread(_image_scope_services, owner_scope)
     now = _ready_collect_clock()
     due: list[str] = []
@@ -438,6 +442,8 @@ async def _collect_owned_ready_image_jobs(owner_scope: str, rows: list[dict[str,
             continue
         runs.add(run)
         due.append(job_id)
+        if observed is not None:
+            observed.setdefault(job_id, job)
         if len(due) >= _READY_COLLECT_JOBS_PER_CALL:
             break
     if not due:
@@ -455,7 +461,7 @@ async def _collect_owned_ready_image_jobs(owner_scope: str, rows: list[dict[str,
         try:
             job = await coordinator.status(job_id)
             if isinstance(job, dict) and job.get("state") in {"ready", "ingested"}:
-                await collector.collect(job_id, job.get("output_descriptor"))
+                await _image_steps_persist(await collector.collect(job_id, job.get("output_descriptor")))
         except asyncio.CancelledError:
             # Cut by the call's timeout while fetching: holds nothing, shown as a timeout, due again on the next call.
             _ready_collect_record(job_id, _ReadyCollectDeadline())
@@ -509,9 +515,11 @@ _RECONCILE_SWEPT_SCOPES: set[str] = set()
 
 
 async def _reconcile_owned_unfinished_image_jobs(owner_scope: str, rows: list[dict[str, Any]] | None = None,
-                                                 services: tuple[Any, Any, Any] | None = None) -> list[str]:
+                                                 services: tuple[Any, Any, Any] | None = None, *,
+                                                 swept: set[str] | None = None) -> list[str]:
     handoff, jobs, states = services or await asyncio.to_thread(_image_scope_services, owner_scope)
-    sweep = owner_scope not in _RECONCILE_SWEPT_SCOPES
+    swept = _RECONCILE_SWEPT_SCOPES if swept is None else swept
+    sweep = owner_scope not in swept
     bound = _RECONCILE_SWEEP_MAX if sweep else _RECONCILE_PER_CALL
     now = _ready_collect_clock()
 
@@ -535,7 +543,7 @@ async def _reconcile_owned_unfinished_image_jobs(owner_scope: str, rows: list[di
         return due
 
     due = await asyncio.to_thread(select)
-    _RECONCILE_SWEPT_SCOPES.add(owner_scope)
+    swept.add(owner_scope)
     if not due:
         return []
     async with _IMAGE_FILM_ROOT_LOCK_ASYNC:
@@ -552,7 +560,7 @@ async def _reconcile_owned_unfinished_image_jobs(owner_scope: str, rows: list[di
     await asyncio.gather(*(one(job_id) for job_id in due))
     if len(_RECONCILE_LAST_TRY) > 2_000:
         cutoff = now - _RECONCILE_RETRY_SECONDS
-        for key in [key for key, at in _RECONCILE_LAST_TRY.items() if at < cutoff]:
+        for key in [key for key, at in _RECONCILE_LAST_TRY.copy().items() if at < cutoff]:
             _RECONCILE_LAST_TRY.pop(key, None)
     return due
 

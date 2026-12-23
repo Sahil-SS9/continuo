@@ -10,6 +10,26 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+
+def picture_scopes(folder: Path) -> list[str]:
+    ledger = folder / "image-producer-jobs.sqlite3"
+    if not ledger.is_file():
+        return []
+    owners = folder / "image-context-owners.sqlite3"
+    owned = owners.is_file()
+    connection = sqlite3.connect(ledger.absolute().as_uri() + "?mode=ro", uri=True, timeout=1.0)
+    try:
+        query = "SELECT 'film_owner:scratch' FROM image_producer_jobs j "
+        if owned:
+            connection.execute("ATTACH DATABASE ? AS owners", (owners.absolute().as_uri() + "?mode=ro",))
+            query = ("SELECT DISTINCT COALESCE(o.owner_scope, 'film_owner:scratch') FROM image_producer_jobs j "
+                     "LEFT JOIN owners.image_context_owners o ON o.context_id = "
+                     "json_extract(j.request_snapshot_json, '$.context_basis.context_id') ")
+        query += "WHERE j.state IN ('queued', 'running', 'ready', 'ingested')"
+        return [row[0] for row in connection.execute(query + (" ORDER BY 1" if owned else " LIMIT 1"))]
+    finally:
+        connection.close()
+
 LINE, LEDGER = "video-line.sqlite3", "generation-jobs.sqlite3"
 # What _vq_on_startup looks for: a take that waits or is being started, a cancel not settled yet, a given-up take whose
 # late copy may still reach ComfyUI, a job ended here whose prompt its engine may still hold, and a sent take whose end
@@ -26,7 +46,7 @@ LEFT = {
 def left(folder: Path) -> bool:
     """Whether a take may be left in the stores of ``folder``; a store that was never written holds none."""
     try:
-        return any((folder / store).is_file() and _any(folder / store) for store in (LINE, LEDGER))
+        return any((folder / store).is_file() and _any(folder / store) for store in (LINE, LEDGER)) or bool(picture_scopes(folder))
     except (OSError, sqlite3.Error):
         return True
 

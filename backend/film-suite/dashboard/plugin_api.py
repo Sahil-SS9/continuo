@@ -241,6 +241,7 @@ _load_route_area("generation/video_line_1.py", globals())  # one line for local 
 _load_route_area("generation/video_line_settle_1.py", globals())  # the line's durable cancel settle (lane w47-r1)
 _load_route_area("generation/video_line_order_1.py", globals())  # a direct submit decided with the line's claim (lane w47-r1)
 _load_route_area("generation/video_line_worker_1.py", globals())  # the line's starter, bounded and replaceable (lane w47-t1)
+_load_route_area("generation/image_follower_1.py", globals())
 _load_route_area("generation/video_line_engine_1.py", globals())  # the engine is the truth: tombstones, late copies stopped (lane w47-u1)
 _load_route_area("projects/loose_1.py", globals())  # Loose-work approved folders, page-only writer (lane p5-prj)
 _load_route_area("generation/jobs_dismiss_1.py", globals())  # POST /jobs/dismiss: dismiss failed jobs (lane p5c-frm)

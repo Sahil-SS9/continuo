@@ -708,6 +708,7 @@ def _vq_stop(timeout: float = 10.0) -> None:  # noqa: F811
     try:
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout)
+        _image_follow_stop(timeout)
         _vq_stop_before_takes(timeout)
     finally:
         with state["lock"]:

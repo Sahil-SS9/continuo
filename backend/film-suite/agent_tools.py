@@ -489,6 +489,9 @@ def shipped_schemas() -> dict[str, dict[str, Any]]:
 
 
 def register_route_tools(ctx: Any, *, api: Any = None) -> None:
+    on_unload = getattr(ctx, "on_unload", None)
+    if callable(on_unload):
+        on_unload(lambda: getattr(api or _loaded_facade(), "_image_follow_stop", lambda: None)())
     handlers = handlers_for(api)
     # A backend this process already holds answers for its own request models: after an update on disk it is the earlier one.
     loaded = api if api is not None else _loaded_facade()

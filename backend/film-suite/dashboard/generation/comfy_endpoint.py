@@ -69,6 +69,7 @@ if not hasattr(_STATE, "lock"):
     _STATE.missed_at = None  # monotonic time of the last probe in which nothing answered
     _STATE.candidates = LOCAL_CANDIDATES
     _STATE.blocked = frozenset()  # origins never asked (the test session blocks the artist's 8188 and 8000)
+IMAGE_FOLLOWING = _STATE.__dict__.setdefault("image_following", contextvars.ContextVar("image_following", default=False))
 if not hasattr(_STATE, "systems"):
     _STATE.systems = {}  # origin -> (monotonic time read, system.os or None, seconds kept, time the read began): engine_system
 if not hasattr(_STATE, "systems_lock"):

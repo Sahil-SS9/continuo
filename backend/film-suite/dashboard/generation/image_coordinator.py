@@ -247,8 +247,12 @@ class ImageProducerCoordinator:
                 "api_graph_sha256": job["api_graph_sha256"],
             }
             engine = await self._ledger(self.store.engine_of, job["image_producer_job_id"])  # the engine that took it
+            following = comfy_endpoint.IMAGE_FOLLOWING.get()
+            local = not str(expected_identity["target_id"]).startswith("gpt-image-2-")
             try:
-                with comfy_endpoint.job_engine(engine):
+                with comfy_endpoint.job_engine(engine) as origin:
+                    if following and local and origin is None:
+                        return self._public(job)
                     outcome = await self.adapter.poll(
                         prompt_id,
                         expected_identity=expected_identity,
@@ -269,6 +273,9 @@ class ImageProducerCoordinator:
                 except Exception:
                     outcome = None
                 kind = _outcome_kind(outcome)
+            if (following and kind in {"missing", "malformed"}
+                    and (not local or not await asyncio.to_thread(comfy_endpoint.reachable, origin))):
+                outcome = None  # absence needs an answer from the engine that owns the prompt
             if kind == "transport_error" or outcome is None:
                 return self._public(await self._ledger(self.store.get_job, job["image_producer_job_id"]))
             if kind == "queued":

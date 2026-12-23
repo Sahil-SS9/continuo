@@ -211,11 +211,16 @@ class ImageResultCollector:
         engine = engine_of(image_producer_job_id) if engine_of is not None else None  # the engine that made the picture
 
         async def fetch() -> bytes:
+            guard_engine = (comfy_endpoint.IMAGE_FOLLOWING.get() and
+                            not job["provider"]["target_id"].startswith("gpt-image-2-"))
             try:
-                with comfy_endpoint.job_engine(engine):
+                with comfy_endpoint.job_engine(engine) as origin:
+                    if guard_engine and origin is None:
+                        raise ImageCollectError("collect-engine-unknown")
                     data = await self.fetch(reference)
             except Exception as exc:  # noqa: BLE001 - transport is not ledger authority
-                if getattr(exc, "http_status", None) == 404:
+                if (getattr(exc, "http_status", None) == 404 and
+                        (not guard_engine or await asyncio.to_thread(comfy_endpoint.reachable, origin))):
                     # ComfyUI answered and no longer has the file (its temp
                     # output was cleared). Waiting will not bring it back, so
                     # end the job honestly instead of leaving it "ready".
