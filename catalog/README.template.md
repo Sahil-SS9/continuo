@@ -82,18 +82,19 @@ Hermes uses the same project and the same job list as you. When it rewrites a sc
 shows the change with before and after, and Undo takes it back. Each edit from Hermes names the revision it read. If
 you changed the scene or the cut since then, the edit is refused and nothing is saved.
 
-## Changes in 1.2.12
+## Changes in 1.2.13
 
-- **Steps and noise curve of a picture, through Hermes.** Ask Hermes to split the steps between samplers, for example "the
-  first three steps with er_sde and the last three with LCM", or to make a picture again with the noise curve it had.
-  Most local models take both, FLUX.2 Klein takes the split only, Ideogram 4 and GPT Image take neither. Run with real
-  pictures: Krea 2 Turbo, FLUX.2 Klein and Anima. The Image page does not show a split yet.
-- **Pictures from a Hermes chat keep their steps.** The step history and the measured noise curve are saved with no
-  Continuo page open. In 1.2.11 they were lost.
-- **Step numbers.** For most models the history of a finished picture was one step short and its numbers were one too low.
-  Both are right for new pictures; a history that is already saved stays as it is.
-- **Going back to 1.2.11.** Its Image page sets a picture made with a split or with a curve of its own aside. The other
-  pictures stay, and 1.2.12 shows them all again.
+- **Finished pictures arrive without an open page.** Continuo now fetches a finished picture into the project with no
+  Continuo page open, and after a restart of Hermes. Before, the file waited in ComfyUI's temp folder until a page was
+  open, and ComfyUI empties that folder at its next start. If Hermes was restarted or could not reach ComfyUI in between,
+  the picture arrives without its step history.
+- **Model files of Krea 2.** The lists no longer offer 16 audio and video files that Continuo knows. A file it does not
+  know stays, so your own fine-tunes do. A saved recipe that names one of the 16 shows it as missing.
+- **MiniMax H3 Image on an older ComfyUI.** The message now names the ComfyUI version the model needs beside the missing
+  node.
+- **Picture settings through Hermes.** When a value is refused, Hermes gets the values or the range the model takes.
+- **Going back to 1.2.11 or earlier.** The Image page there sets a picture made with split steps or with a noise curve of
+  its own aside. The other pictures stay, and this version shows them all again.
 
 After updating, restart Hermes and the desktop app together so both use the same version of Continuo.
 
@@ -350,8 +351,8 @@ The language model Hermes uses is your Hermes setting, not part of this plugin; 
 
 ### Background work
 
-These workers handle work you started. Continuo can resume watching video takes or trying to stop an old prompt after
-Hermes restarts, without a Continuo window open.
+These workers handle work you started. Continuo can resume watching pictures and video takes, or trying to stop an old
+prompt, after Hermes restarts, without a Continuo window open.
 
 {{WORKERS}}
 
