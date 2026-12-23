@@ -703,7 +703,7 @@
         "local_recordings.py": "2b94415f569b5fab97fe8398a01897aeb9bbd2927c3436e6cd596f08ea0b351c",
         "resolver.py": "bed3663e7fef72eaa5e9472161ac166146daa748385352ccd2906158cf2e7184",
         "scratch_store.py": "2da4db5967cd5a0f7ec31fc0d06f6a6ca79c1d9bf903fbfdd75c75f40180e6a5",
-        "song_map.py": "4b0142e670fddd82a66df7883fe11737d73429cd0d84130eeba937e2d206582d",
+        "song_map.py": "dc6414949fb3d7e3a75d2211b85c85281ee2553d9236d7f706a1bb246f41f546",
         "song_map_runner.py": "b5e4bd6ff64ee9502c756df4425311d8932899b193a88c8cdafecd836bb0b295"
       }
     },
