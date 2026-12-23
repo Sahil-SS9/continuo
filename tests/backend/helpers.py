@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import hashlib
 import importlib.util
 import os
@@ -104,6 +105,9 @@ def load_repository_plugin_api() -> ModuleType:
     # the shipped one stays readable.
     module.SHIPPED_IMAGE_FOLLOW_SECONDS = module._IMAGE_FOLLOW_SECONDS
     module._IMAGE_FOLLOW_SECONDS = 3600.0
+    # Loaded API copies stay alive in this test process; a full collection walked
+    # them all (~1.3 s after 24 loads). Leave new objects to the regular collector.
+    gc.freeze()
     return module
 
 

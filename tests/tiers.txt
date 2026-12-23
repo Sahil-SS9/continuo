@@ -424,6 +424,7 @@ tests/backend/test_register_without_backend.py::test_the_shipped_schemas_are_the
 tests/backend/test_register_without_backend.py::test_two_copies_of_the_plugin_load_the_backend_once | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_release_preflight.py | core | runs on the core machine (git and the script under test only)
 tests/backend/test_release_preflight.py::test_the_import_scanner_check_fails_on_a_label_ending_in_from | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
+tests/backend/test_repository_plugin_gc_freeze.py | hermes | loads the repository plugin with the Hermes Agent checkout
 tests/backend/test_route_loader.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_route_surface.py::test_moved_handlers_read_compatibility_facade_patches | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_route_surface.py::test_route_surface_matches_c599f7f | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
