@@ -194,6 +194,51 @@ def test_target_health_answers_for_image_targets_with_both_provider_ids(provider
     _scene_call(action)
 
 
+@pytest.mark.parametrize(("version", "has_node", "down", "state"), [
+    ("0.41.0", False, False, "missing"),
+    ("0.45.0", True, False, "ready_static"),
+    ("0.41.0", True, False, "ready_static"),
+    ("0.41.0", False, True, "unreachable"),
+])
+def test_h3_image_catalog_version_is_a_missing_node_diagnostic(tmp_path, monkeypatch, version, has_node, down, state):
+    target, node = "minimax-h3-image-create-v1", "MiniMaxH3ImageConditioning"
+    monkeypatch.setenv("FILM_SUITE_COMFY_ROOT", str(tmp_path))
+
+    async def action(scene):
+        engine = Engine(version=version, drop=() if has_node else (node,), down=down)
+        family = next(f for f in scene.api._model_catalog_module.load_catalog()["families"] if f["id"] == "minimax_h3_image")
+        for spec in family["variants"][0]["files"].values():
+            for name in spec["names"]:
+                file = tmp_path / "models" / spec["folder"] / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.touch()
+        req = {"schema": "studio.image-workflow-request/1", "target_id": target, "prompt": "A red hat.", "controls": {}, "references": []}
+        with mock.patch.object(importlib.import_module("film_suite_generation.comfyui_client"), "ComfyUIClient", lambda *a, **k: engine), \
+                mock.patch.object(scene.api._comfy_client_module, "ComfyUIClient", lambda *a, **k: engine), \
+                mock.patch.object(scene.engine, "object_info", engine.object_info), \
+                mock.patch.object(scene.engine, "system_stats", engine.system_stats, create=True):
+            importlib.import_module("film_suite_generation.image_readiness").forget()
+            response = await scene.http.post("/projects/image-producer/workflow-health", json=req)
+            health = response.json()
+            assert response.status_code == 200 and health["state"] == state, health
+            assert health["ready"] is has_node
+            if state == "missing":
+                reason = f"ComfyUI {version} has no node {node}; the catalog lists ComfyUI 0.45.0 or newer for this target"
+                assert health["reason"] == reason
+                catalog = (await scene.http.post("/models/catalog", json={})).json()
+                row = next(v for f in catalog["families"] if f["id"] == family["id"] for v in f["variants"])
+                assert row["evidence"]["reason"] == reason and row["evidence"]["availability"] == "unavailable"
+                submit = await scene.http.post("/projects/image-producer/workflow-submit", json={
+                    **req, "owner_scope": support.SCOPE, "operation_id": "imgop_" + "3" * 32})
+                assert submit.status_code == 503 and submit.json()["error"]["message"] == reason
+            elif has_node:
+                assert health["reason"] == f"Ready on ComfyUI {version}"
+            else:
+                assert health["reason"].startswith("No ComfyUI answers at") and not health["missing_classes"]
+            assert not scene.engine.submits
+    _scene_call(action)
+
+
 def test_health_catalog_and_submit_agree_when_the_engine_cannot_take_the_job():
     async def action(scene):
         engine = Engine(drop={"ResolutionSelector"})

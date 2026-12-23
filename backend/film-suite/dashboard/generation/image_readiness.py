@@ -17,6 +17,7 @@ engine (address + ComfyUI version) for ``CACHE_SECONDS`` unless ``fresh`` (healt
 """
 from __future__ import annotations
 
+import re
 import threading
 import time
 from collections.abc import Mapping
@@ -180,8 +181,14 @@ async def image_target_readiness(target_id: str, *, client: Any = None, request:
               "schema_mismatches": list(health.get("schema_mismatches", [])),
               "schema_problems": list(health.get("schema_problems", [])), "inference_tested": False, "engine": engine}
     ready = not (answer["missing_classes"] or answer["missing_files"] or answer["schema_mismatches"])
+    reason = _sentence(answer, _shared_rule())
+    if answer["missing_classes"]:
+        # The pinned descriptor documents the upstream version. A backport can still supply the node.
+        note = entries[target_id][1]["descriptor"].get("reason", "")
+        if release := re.search(r"\bneeds (ComfyUI \d+\.\d+\.\d+ or newer)\.$", note):
+            reason += f"; the catalog lists {release[1]} for this target"
     answer.update(state="ready_static" if ready else "missing", ready=ready,
-                  reason=_sentence(answer, _shared_rule()), availability=health.get("availability"))
+                  reason=reason, availability=health.get("availability"))
     return answer
 
 
