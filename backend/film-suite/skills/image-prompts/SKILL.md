@@ -74,9 +74,9 @@ gives each one's rule; the reference for that model has the grammar, worked prom
 - Quality tags ("masterpiece, 8k, hyper-detailed") help no prose model; Anima's tag prefix is the exception.
 - Edits: say the change as the finished result and list what stays (faces, poses, background, light, framing). An
   unnamed reference is copied loosely or ignored; one clean view per identity, never a character sheet.
-- A keyframe for a video take: render at the take's aspect (H3 crops keyframes from the centre), show the onset of
-  the action, keep surfaces that will come close to the lens plain, no motion blur. Then load
-  `film-suite:video-prompts` for the take.
+- Before choosing the camera for a storyboard frame or keyframe, read `skill_view('film-suite:continuo', 'references/camera-craft.md')`;
+  for a video keyframe, render at the take's aspect (H3 crops from the centre), show the onset of the action, keep
+  surfaces that will come close to the lens plain, and use no motion blur. Then load `film-suite:video-prompts` for the take.
 - Generation runs on the artist's local GPU (GPT Image on their subscription): submit only when the artist asked.
 
 ## 5. Corrected cross-model rules (differ per model)

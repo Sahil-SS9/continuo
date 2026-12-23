@@ -49,7 +49,8 @@ def installed(tmp_path_factory):
 
 def test_the_repository_ships_reference_files():
     names = {p.relative_to(SKILLS).as_posix() for p in _references()}
-    assert len(names) == 19, sorted(names)  # w47-q1: + image-prompts/references/ref-h3-image.md
+    assert len(names) == 20, sorted(names)
+    assert "continuo/references/camera-craft.md" in names
     assert "image-prompts/references/ref-qwen-image.md" in names
 
 

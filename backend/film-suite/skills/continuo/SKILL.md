@@ -39,11 +39,12 @@ say so, or use route tools on the project files without a page.
 | Review notes and decisions | `continuo_review_*` |
 | Subtitles of the cut (ST1): read, edit lines and style (same verbs as the hand), create from audio, SRT / WebVTT | `continuo_subtitles_*` |
 
-Load a tool's schema before the first call (`tool_describe`); the description names its payload and refusals.
+Before first use, load the tool schema (`tool_describe`): its description names payload and refusals.
 
-Before writing a prompt, load the matching skill: `film-suite:video-prompts` for a video take, `film-suite:image-prompts`
-for a picture or an edit, `film-suite:voice-prompts` for a spoken line or a voice description, `film-suite:music-prompts`
-for a music take. Each model reads its own prompt format.
+Before prompting, load `film-suite:video-prompts` for a video take, `film-suite:image-prompts` for a picture or edit,
+`film-suite:voice-prompts` for a spoken line or voice description, `film-suite:music-prompts` for a music take: each
+model reads its own format; before choosing a camera in the shot record or Previz, read
+`skill_view('film-suite:continuo', 'references/camera-craft.md')`.
 
 ## Image page
 
@@ -84,14 +85,13 @@ Motion guide.
 
 ## Budget: read once, change once, check once
 
-- Read the state you need once (suite state, then the one read of that family, e.g. `continuo_timeline_read` detail
+- Read the needed state once: suite state, then one read of that family (e.g. `continuo_timeline_read` detail
   `summary`). Do not re-read to be sure.
-- Change with one call that carries the whole change (`continuo_timeline_apply` takes many verbs at once; script
-  writes take the revision you read). Pass `label` to `continuo_timeline_apply`: one short sentence in the artist's
-  words saying what the change does; the artist reads it next to Undo and in History.
-- Check once: the change's own answer is the check. Read again only when the answer says pending or asks you to.
-- A refusal names a reason code and usually the fix: apply the fix once; after two refusals of the same kind stop and
-  tell the artist what was refused.
+- Send the whole change in one call (`continuo_timeline_apply` takes multiple verbs; script writes take the revision
+  you read). Its `label` is one short sentence in the artist's words about the change, shown next to Undo and in History.
+- The change's answer is the check; read again only if pending or asked.
+- A refusal gives a reason code and usually a fix: apply it once; after two refusals of the same kind stop and tell
+  the artist what was refused.
 
 ## Never report done without the receipt
 

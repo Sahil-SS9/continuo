@@ -16,7 +16,7 @@ from reference media. Tags as in the core file.
 | `control_video` | 1 | no label; Fun ControlNet union, strength 1.0, from frame 0 | cover-cropped; must be at least the shot length `[code]` |
 | `keyframes` | 10 | AddGuide anchors, **no label** | see keyframes file |
 | `sound_track` | 1 | no label; plays from frame 0, replaces the take's sound | `[code]` |
-| `camera` | — | sentence after the `[Shot 1]` inside `detailed_description` | prefer writing it yourself here (core file §4) |
+| `camera` (optional API field) | 1 | sentence in the first shot inside `detailed_description` | adds no alignment line `[code]` |
 
 The official limit is 12 files in total across types `[official]`; Continuo checks only the per-type limits
 `[code]`. Stay at 12 or fewer `[hypothesis: more is untested]`.
@@ -98,7 +98,9 @@ Write every section label alone on its own line (the server matches whole lines)
 - **Likeness falls with framing distance**: medium close-ups hold, wide full-figure shots garble faces; give a
   close reference for the face even when the shot is wide `[community]`.
 - **Reference video motion is approximate**, direction more than magnitude (an orbit overshot at 12 turbo steps,
-  undershot at 20) `[house]` `[community]`. Use `control_video` when the motion must follow exactly.
+  undershot at 20) `[house]` `[community]`. Motion guide (`control_video`) and pins can constrain a path, not
+  guarantee it. A compatible shot chain uses its guide clip as Motion guide and maps marks to keyframes; the
+  Previz blockout above is a Reference clip, not a Motion guide. Keep the camera sentence in `detailed_description`.
 - **Voice reference**: works for one speaker; timbre transfers (speaker similarity 0.72 vs 0.09 control), words
   come from the prompt, level and EQ follow the reference, lip-sync loosens `[house, measured]`. Two referenced
   voices in one take is unreliable; generate separately `[community]`. Some practitioners report babble with

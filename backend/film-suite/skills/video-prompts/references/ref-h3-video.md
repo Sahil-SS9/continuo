@@ -23,7 +23,7 @@ last frame) and `ref2va` (references) `[code]`.
 |---|---|---|---|
 | `minimax-h3-t2v` | fl2va, no turbo LoRA, res_multistep / simple / 20 steps, 1.0 MP only | text | three fields |
 | `minimax-h3-t2v-sampling-v2` | same graph as t2v; exposes steps 1-100 (20), sampler res_multistep\|euler, scheduler simple\|beta, size Draft 0.5 \| Native 1.0 (1.0) | text | three fields (identical to t2v) |
-| `minimax-h3-frames-v1` | fl2va + sigma shift 12/3 + turbo LoRA 0.8, er_sde / beta / 12 steps, Draft default | up to 10 keyframes, `sound_track`, `camera` | alignment line + three fields |
+| `minimax-h3-frames-v1` | fl2va + sigma shift 12/3 + turbo LoRA 0.8, er_sde / beta / 12 steps, Draft default | up to 10 keyframes, `sound_track`, `camera` | three fields, with an alignment line for opening/closing pictures |
 | `minimax-h3-references-v1` | ref2va + sigma shift 12/3 + turbo LoRA 0.8, er_sde / beta / 12, Draft default | up to 9 pictures, 3 clips, 1 motion guide, 3 voice/music files, keyframes, `sound_track`, `camera` | six fields |
 | `minimax-h3-extend-mctx-v1` | ref2va, no turbo, res_multistep / simple / 20 | one take with `.mctx` sidecar | three fields, new part |
 | `minimax-h3-prepend-mctx-v1` | same | one take with sidecar | three fields, lead-in |
@@ -51,20 +51,22 @@ two referenced voices, or shots longer than 15 s in one take.
 
 ## 2. What Continuo sends (do not duplicate it)
 
-- **Your prompt goes to H3 literally.** The hosted H3 service runs a rewriter ("H3-Context-IR") that turns a free
-  request into the structured prompt; Continuo has none and never rewrites `[official]` README, `[code]`
-  `prompt_policy: literal`. Write the structured prompt yourself.
+- **Continuo has no prompt rewriter.** The hosted H3 service runs "H3-Context-IR" to turn a free request into a
+  structured prompt `[official]` README, `[code]` `prompt_policy: literal`. Write the structured prompt yourself;
+  the specific server additions are below.
 - **The text encoder sees raw text, no chat template.** On Frames it sees `<Picture 1>: [image]` (and
   `<Picture 2>: [image]` for a last frame) before your prompt; on References `<Picture i>: `, `<Audio j>: `,
   `<Video k>: ` with the clip's frames at 2 fps and timestamps, then your prompt `[local]` comfy/text_encoders/minimax.py.
   Mid-shot keyframes (guides) never reach the text encoder: they are latent-only, so they have no label.
-- **The `camera` arg** (Frames and References only): the server writes
+- **API compatibility: Video's optional `camera` field** (Frames and References only). The server writes
   `The camera performs <a Push In | an Arc Shot to the left | an Arc Shot to the right | a Shake> with <large|small>
-  amplitude at <slow|fast> speed: <one consequence sentence>` right after `[Shot 1]` (with six fields: the `[Shot 1]` inside `detailed_description`), and on Frames
-  prepends the frame-0 alignment line when a keyframe sits at frame 0 `[code]` h3_conditioning.py `camera_prompt`.
-  It refuses the request if your prompt already contains "the camera performs", a bracketed camera tag or a
-  `[Shot 2]` or later. Allowed values: `arc_shot` (direction left|right, amplitude large|small, speed slow|fast),
-  `push_in` (large|small, slow|fast), `shake` (large + fast only) `[code]` :505-545.
+  amplitude at <slow|fast> speed: <one consequence sentence>` after `[Shot 1]` (inside `detailed_description`
+  in a six-field prompt), or at the start of the shot text when unlabeled. It prepends the frame-0 alignment line
+  only on Frames with a frame-0 keyframe, never on References. Without `camera`, this compiler leaves the prompt
+  unchanged `[code]` h3_conditioning.py `camera_prompt`. The arg is refused with "the camera performs", a bracketed
+  camera tag or a second shot in the prompt. Values: `arc_shot` (direction left|right, amplitude large|small,
+  speed slow|fast), `push_in` (large|small, slow|fast), `shake` (large + fast only) `[code]` `camera_args`.
+  Measured with the arg: arc and push move with large/slow; shake with large/fast `[house]`.
 - **Audio references** (References only): for each `reference_audios` entry and each clip in
   `reference_video_sound` the server adds one `subject_definitions` line and one `retention_analysis` line unless
   your section already names that `<Audio N>` `[code]` :598-655. Full wording in the references file.
@@ -127,13 +129,13 @@ duplicate sections when it adds audio lines `[code]` h3_conditioning.py:617-655.
 
 ### 3.2 Alignment line (Frames only, first line, then one blank line) `[official]`
 
-- first frame only: `For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.`
+- opening (frame 0), no closing frame: `For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.`
 - first and last: `How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot N) aligns with the S.SS-second mark of the target video.`
 - last only: `How the reference pictures align with the target video — <Picture 1> (from [Shot N]) aligns with the S.SS-second mark of the target video.`
 
 Copy them exactly: the em dash and the bracket difference between the lines are official. `N` = the final shot
-number, `S.SS` = the real length from the table above. Text to Video, References and continuations take no
-alignment line. With the `camera` arg and a frame-0 keyframe the server writes the first line for you.
+number, `S.SS` = the real length from the table above. Write the applicable line yourself, once; interior pins
+get no line. Text to Video, References and continuations take no alignment line.
 
 ### 3.3 The description field, in order
 
@@ -157,8 +159,8 @@ envelope" `[official]`. Small integers where count matters ("two knocks", "one n
 
 - `[Shot 1]` has no timestamp. Later shots: `[Shot 2] At 00:03.500, the camera cuts to ...`, strictly increasing,
   inside the real length `[official]`.
-- Every `[Shot N]` is a hard cut; a cut must bring new information about subject, space, state, viewpoint or time.
-  For a size change move the camera instead `[official]`.
+- Every new `[Shot N]` is a hard cut `[official]`. A cut should bring new information about subject, space, state,
+  viewpoint or time. A size change alone does not decide between a move and a cut.
 - A timestamp alone does not cut: `At 00:02.400, the kettle clicks off.` stays inside the shot. Timestamped beats
   are your strongest tempo and pause control `[house]`.
 - Restate light and time of day in every shot; a night that was named only in Shot 1 rendered as day after the
@@ -187,10 +189,11 @@ unchanged" language makes results worse `[community]`.
 Closed vocabulary `[official]`: `Zoom In/Out` (lens only), `Push In/Pull Out` (body moves), `Pan Left/Right`,
 `Truck Left/Right`, `Tilt Up/Down`, `Pedestal Up/Down`, `Arc Shot`, `Tracking Shot`, `Static Shot`,
 `Shake Slightly/Strongly`, `POV`, `Roll Clockwise/Counterclockwise`; modifiers `with small|large amplitude`,
-`at slow|fast speed` (omit them for medium/normal).
+`at slow|fast speed` (use modifiers only when useful; omit them for medium/normal). POV is a viewpoint, not another move.
 
-- Write one sentence inside the shot: `The camera pushes in with small amplitude at slow speed toward the letter.`
-  Never a bracket tag, never a separate `Camera:` line. One move per shot.
+- Write one visible camera sentence inside the shot (`integrated_multimodal_description`, or `detailed_description`
+  for References): `The camera trucks left as she steps away, stopping when the whole hand is visible beside her shoulder.`
+  Never a bracket tag or a separate `Camera:` line. One move per shot; omit `args.camera`.
 - **Lock the camera explicitly** when composition matters later: `The camera holds a static shot.` Omitting camera
   words gives drift, not stillness `[community]`. A "slight" push on a two-shot still pushed until a foreground hat
   filled half the frame `[house]`.
@@ -201,11 +204,14 @@ Closed vocabulary `[official]`: `Zoom In/Out` (lens only), `Push In/Pull Out` (b
   (handheld → `Shake Slightly`; crane → `Pedestal Up`). Dolly zoom does not work as a prompt `[house]`.
 - Movement along the lens axis is foreshortened to nothing; put the camera off the travel axis or describe what
   the moving edge sweeps across `[community]`.
-- **`camera` arg instead of words** (Frames/References): when you pass it, write no camera words, no bracket tag,
-  no `[Shot 2]` and (with a frame-0 keyframe) no alignment line. Measured: arc and push move with large/slow;
-  shake only with large/fast `[code]` h3_conditioning.py:498-517. On References prefer writing the camera sentence
-  yourself: the server inserts the arg's sentence after the **first** `[Shot 1]` in the text, which in a six-field
-  prompt is usually inside `retention_analysis` ("appears in [Shot 1]") `[code]` :575-580.
+- **When words cannot carry the move**, keep the visible sentence; do not stack substitute moves. For a spatial
+  path, use Previz **Use as blockout** if its eased Start/End camera fits. Develop the kept frame into the opening
+  image. In Video References the blockout is a Reference clip (`<Video 1>` if first, `weak_reference` for path and
+  timing only), not the Motion guide. A compatible shot chain can use its own clip as Motion guide (`control_video`)
+  and map its marks to keyframes. Pin frames when their framing matters; paths between pins and transfer from
+  guides are not exact. If the same information works across a cut, cut to the new view. Key a 2D reframe in Cut only
+  if the existing image contains what you need. `continuo_scene_camera` measures one clip; `continuo_chain_measure`
+  compares the guide with its chain take. Neither replaces playback.
 - **Frozen takes.** A keyframe-anchored camera move is seed-bistable: same words, one seed moves, another freezes
   `[house]`. After a take that asked for motion read `continuo_take_freeze_check`; frozen = both global and local
   motion below 1.0/255 `[code]` h3_media.py:53,509-514. Frozen although motion was asked: same words, seed + 1. A
@@ -341,7 +347,7 @@ Decide each of these and write the decision into the prompt or into a note to th
 | Gibberish lettering on a close surface | surface left undescribed | "plain, unmarked ..., stays bare" |
 | Night turns to day after a cut | light not restated | restate light per shot |
 | A light flicker reads as defects | flicker prompted | steady light; flicker in the grade |
-| `camera` refused | prompt names a camera move, tag or second shot | remove it or drop the arg |
+| `camera` refused | API arg conflicts with a compiled camera sentence, bracketed camera tag or second shot | omit the arg; write the camera sentence in the shot |
 | References ignored | missing role line, three-field prompt, too long | see references file |
 | An excluded thing appears ("no cars") | naming pulls it in | describe what is there |
 

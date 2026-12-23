@@ -5,8 +5,8 @@ description: "Use when writing or repairing a MiniMax H3 video prompt for a Cont
 
 # Video prompts (MiniMax H3 in Continuo)
 
-Every local video target sends your prompt to MiniMax H3 exactly as written. Hosted H3 rewrites requests first;
-here nothing does, so write what its rewriter writes (MiniMax-H3 `docs/VIDEO_PROMPT_WRITING_GUIDE_base_en.md`,
+Local video targets have no prompt rewriter; Continuo's specific API additions are documented in the core reference.
+Hosted H3 rewrites requests first, so here write what its rewriter writes (MiniMax-H3 `docs/VIDEO_PROMPT_WRITING_GUIDE_base_en.md`,
 `..._ref_en.md`). Free prose, camera jargon and mood words make it erratic. H3 has no negative prompt.
 
 Load the reference you need before writing:
@@ -22,7 +22,7 @@ Load the reference you need before writing:
 | Target | Inputs | Format |
 |---|---|---|
 | `minimax-h3-t2v`, `minimax-h3-t2v-sampling-v2` | none | three fields (sampling-v2 = same graph + steps/sampler/scheduler/Draft size) |
-| `minimax-h3-frames-v1` | keyframes at any frame, `sound_track`, `camera` | alignment line + three fields |
+| `minimax-h3-frames-v1` | keyframes at any frame, `sound_track` | three fields, with an alignment line for opening/closing pictures |
 | `minimax-h3-references-v1` | pictures, clips, motion guide, voice/music, keyframes | six fields |
 | `minimax-h3-extend-mctx-v1`, `-prepend-`, `-bridge-` | a take with its .mctx sidecar | three fields, new part only |
 | `minimax-h3-finish-v1` | a finished take with sidecar | no prompt: `upscale` (1.5 MP) and/or `rife` (48 fps) |
@@ -31,8 +31,10 @@ Three fields, this order, exact spelling: `integrated_multimodal_description:`, 
 `non_diegetic_music:`. Six fields: `subject_definitions:`, `summary:`, `retention_analysis:`,
 `detailed_description:`, `overall_soundscape:`, `non_diegetic_music:`, each label on its own line. The two never mix.
 
-Frames: one alignment line first, then a blank line. Copy it exactly (the bracket difference is official):
-- frame 0 only: `For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.`
+Frames: when the shot has an opening or closing keyframe, write its alignment line yourself, exactly once, then a
+blank line (the bracket difference is official). Never put an alignment line in References, even with a frame-0
+pin: there `<Picture 1>` names the first reference image, not the pin. Frames templates:
+- opening (frame 0), no closing frame: `For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.`
 - frame 0 and last: `How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot N) aligns with the S.SS-second mark of the target video.`
 - last only: `How the reference pictures align with the target video — <Picture 1> (from [Shot N]) aligns with the S.SS-second mark of the target video.`
 
@@ -40,10 +42,15 @@ Frames: one alignment line first, then a blank line. Copy it exactly (the bracke
 at 24 fps (4 s = 4.46, 5 s = 5.17, 6 s = 6.58, 8 s = 8.00, 10 s = 10.12). The last frame is frames − 1 (5 s → 123);
 any other frame is a mid-shot guide with no label and no line.
 
+API compatibility: Video's optional `args.camera` field is accepted on Frames and References with `arc_shot`,
+`push_in` or `shake`. The server inserts a camera sentence and adds a frame-0 alignment line only on Frames with
+an opening keyframe. Without this field the camera compiler leaves the prompt unchanged.
+
 ## 2. Before writing: look and decide
 
-Open the keyframe at full size and decide: frame geometry and camera height (never write a framing the picture
-does not show), who holds what with which grip, eyelines, light direction, text surfaces, what stays off-screen,
+Before choosing the camera for a video prompt, read `skill_view('film-suite:continuo', 'references/camera-craft.md')` and open
+the keyframe at full size if there is one: check frame geometry and camera height (never write a framing the picture
+does not show), who holds what with which grip, eyelines, light direction, text surfaces, what stays off-screen and
 the end state. Then time it: each beat's start, each line's spoken length (read it aloud), the silences. Then word
 each event at its true size: "fires" brings a muzzle flash and a bang; a dry click is "the hammer snaps on an empty
 chamber: one dry metallic click".
@@ -54,7 +61,7 @@ chamber: one dry metallic click".
 - Only what can be seen or heard: not "she feels guilty" but "she glances at the door and tightens her grip".
 - Give the action a path and an end state. First frame: picture -> onset -> result. First + last: the path between them, one shot. Last only: a plausible earlier state -> landing exactly on the picture.
 - With a keyframe, describe what changes, not the picture. The keyframe must show the prompt's scene, or the take holds it one frame and cuts away.
-- `[Shot 1]` has no timestamp; later `[Shot 2] At 00:03.500, the camera cuts to ...`, increasing, inside the length. Every `[Shot N]` is a hard cut that must bring new information; for a size change move the camera. A timestamp without `[Shot N]` is a beat inside the shot.
+- `[Shot 1]` has no timestamp; later `[Shot 2] At 00:03.500, the camera cuts to ...`, increasing, inside the length. Each new `[Shot N]` is a hard cut. A timestamp without `[Shot N]` is a beat inside the shot. Decide whether to cut or move by when the viewer should get new information, not by whether the shot size changes.
 - Restate light and time of day in every shot.
 - Visible text in double quotes, verbatim. A surface that grows large (sign, vehicle front) gets a plain description ("a blank pale panel"), or H3 invents lettering on it.
 - An off-screen cause stays in `overall_soundscape`; describing its visible effects pulls it into frame.
@@ -62,18 +69,9 @@ chamber: one dry metallic click".
 
 ## 4. Camera
 
-Closed list: Zoom In/Out, Push In/Pull Out, Pan, Truck, Tilt, Pedestal (Up/Down, Left/Right), Arc Shot, Tracking Shot,
-Static Shot, Shake Slightly/Strongly, POV, Roll, plus `with small|large amplitude` and `at slow|fast speed`. Write a
-sentence in the shot ("The camera pushes in with small amplitude at slow speed toward the letter."), never a bracket
-tag; one move per shot. No camera words = drift: write "The camera holds a static shot." to lock it. A move goes as
-far as its named destination ("until the whole pier is in frame"), not as far as the amplitude word.
-
-Or, on Frames or References with no keyframe or only a frame-0 keyframe, pass `camera` {move arc_shot (direction
-left|right) | push_in | shake, amplitude, speed} in args: the server writes the sentence after `[Shot 1]` (with six
-fields: the `[Shot 1]` inside `detailed_description`) and, on Frames, the frame-0 line itself. Then write no camera words, no tag, no `[Shot 2]` (refused) and no alignment line. On
-References write the sentence yourself instead. After a camera take read `continuo_take_freeze_check`. A locked shot
-with a small moving subject can read as frozen while right: let the artist look. Frozen although the prompt asked
-for motion = same args, seed + 1.
+Use the H3 vocabulary in the core reference. Always write the camera sentence visibly inside the shot
+(`integrated_multimodal_description`, or `detailed_description` for References), never as a tag. Use one move per
+shot with a visible destination, not just amplitude. For a hold, write "The camera holds a static shot."
 
 ## 5. Sound
 

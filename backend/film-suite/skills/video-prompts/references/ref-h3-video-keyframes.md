@@ -36,18 +36,19 @@ h3_conditioning.py:375-391.
 
 | Keyframes on Frames | First line of the prompt (then one blank line) |
 |---|---|
-| frame 0 only (I2VA) | `For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.` |
+| frame 0, no closing frame (I2VA) | `For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.` |
 | frame 0 + last (FL2VA) | `How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot N) aligns with the S.SS-second mark of the target video.` |
 | last only (L2VA) | `How the reference pictures align with the target video — <Picture 1> (from [Shot N]) aligns with the S.SS-second mark of the target video.` |
 | mid-shot guides only, or guides + first/last | the line for the first/last pictures only; guides get no line `[hypothesis: no official form exists for mid-shot anchors]` |
 | References with keyframes | no alignment line (six fields); describe the moment in `detailed_description` ("at 00:02.500 the shot passes through the pose of the keyframe") `[hypothesis]` |
 
 `S.SS` = real length (5 s → `5.17`, 8 s → `8.00`, 10 s → `10.12`); `N` = number of the final shot `[official]`
-`[code]`. With the `camera` arg and a frame-0 keyframe, leave the line out: the server writes it.
+`[code]`. With the camera sentence written into the shot, write the applicable Frames line yourself, once. Use
+I2VA when frame 0 is pinned and there is no closing keyframe; interior pins do not change the line.
 
-Known issue: with `camera` + a frame-0 keyframe **on References**, the server also prepends the I2VA line naming
-`<Picture 1>`, which on References is the first reference image, not the keyframe `[code]` h3_conditioning.py:581.
-Avoid that combination; write the camera sentence yourself on References.
+References never takes an alignment line, even with a frame-0 pin; `<Picture 1>` names the first reference image,
+not the pin. The optional Video `camera` API field can add the frame-0 line on Frames only. Without that field,
+the camera compiler does not add a line `[code]` h3_conditioning.py `camera_prompt`.
 
 ## 3. Body patterns per case `[official]`
 

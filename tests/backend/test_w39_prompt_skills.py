@@ -148,10 +148,17 @@ def test_prompt_skill_holds_its_file_and_small_references(name):
     assert set(others) <= pointed, sorted(set(others) - pointed)
 
 
-def test_the_main_skill_stays_one_small_file():
+def test_the_main_skill_stays_small_with_only_its_camera_reference():
     folder = SKILLS / "continuo"
-    assert sorted(p.name for p in folder.iterdir()) == ["SKILL.md"]
+    assert sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*")) == [
+        "SKILL.md", "references", "references/camera-craft.md"]
     assert (folder / "SKILL.md").stat().st_size < 10_000
+    assert (folder / "references/camera-craft.md").stat().st_size < 30_000
+
+
+@pytest.mark.parametrize("name", ("continuo", "image-prompts", "video-prompts"))
+def test_camera_entry_points_link_to_the_shared_reference(name):
+    assert ("continuo", "references/camera-craft.md") in POINTER.findall(_text(name))
 
 
 @pytest.mark.parametrize("path", _shipped_files(), ids=lambda p: p.relative_to(SKILLS).as_posix())
@@ -271,7 +278,7 @@ def test_no_unwired_lora_name(path):
 def test_private_marker_covers_every_skill_and_reference():
     files = {p.relative_to(SKILLS).as_posix() for p in _shipped_files()}
     assert {f"{name}/SKILL.md" for name in ALL_SKILLS} <= files
-    assert sum(1 for f in files if "/references/" in f) == 19, sorted(files)
+    assert sum(1 for f in files if "/references/" in f) == 20, sorted(files)
 
 
 def test_checkers_catch_planted_faults():

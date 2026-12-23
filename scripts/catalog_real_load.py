@@ -70,10 +70,10 @@ def main(argv: list[str]) -> int:
         for path in sorted(p for p in (folder / "references").rglob("*") if p.is_file()):
             relative = path.relative_to(folder).as_posix()
             served = json.loads(skill_view(f"{name}:{bare}", relative))
-            norm = path.read_text(encoding="utf-8").replace("\r\n", "\n").strip()
+            expected = path.read_bytes()
             references[f"{bare}/{relative}"] = {
                 "success": bool(served.get("success")), "listed": relative in listed,
-                "matches_file": bool(norm) and norm in (served.get("content") or "").replace("\r\n", "\n")}
+                "matches_file": bool(expected) and (served.get("content") or "").encode("utf-8") == expected}
     result["references"] = references
     result["ok"] = bool(result["plugin_enabled"] and not result["plugin_error"] and result["tools"] > 0
                         and "continuo" in result["skills"] and result["skill_view"]["success"]

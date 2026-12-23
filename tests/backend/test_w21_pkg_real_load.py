@@ -69,7 +69,8 @@ def test_real_hermes_loads_the_tree_and_serves_the_skill(tree, tmp_path):
     assert result["skill_view"]["success"] and result["skill_view"]["name"] == "film-suite:continuo", result
     references = sorted(p.relative_to(tree / "skills").as_posix() for p in (tree / "skills").glob("*/references/*")
                         if p.is_file())
-    assert len(references) == 19 and sorted(result["references"]) == references, result["references"]
+    assert "continuo/references/camera-craft.md" in references
+    assert len(references) == 20 and sorted(result["references"]) == references, result["references"]
     assert all(v == {"success": True, "listed": True, "matches_file": True} for v in result["references"].values())
 
 
@@ -115,8 +116,8 @@ def test_built_skills_carry_no_private_marker(tree):
     assert [p.parent.name for p in skills] == ["continuo", "image-prompts", "music-prompts", "video-prompts",
                                                "voice-prompts"], skills
     files = sorted(p for p in (tree / "skills").rglob("*") if p.is_file())
-    # w41-skills: five SKILL.md plus the 19 reference files (w47-q1 added ref-h3-image.md), each byte-equal to the repository file.
-    assert [p.name for p in files].count("SKILL.md") == 5 and len(files) == 5 + 19, files
+    # Five SKILL.md files plus twenty references, each byte-equal to the repository file.
+    assert [p.name for p in files].count("SKILL.md") == 5 and len(files) == 5 + 20, files
     assert all(p.name == "SKILL.md" or p.parent.name == "references" for p in files), files
     for p in files:
         relative = p.relative_to(tree / "skills")
