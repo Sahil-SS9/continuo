@@ -235,6 +235,7 @@ async def image_edit_submit(request: ImageEditRequest) -> Any:
     desktop clears the operation id after every answered submit.
     """
     unknown = _edit_error(404, "picture_unknown", "The picture is unknown")
+    before_send = _image_preview_prepare()
     contract = None
     try:
         contract = _edit_contract_module()
@@ -341,6 +342,7 @@ async def image_edit_submit(request: ImageEditRequest) -> Any:
             policy.update(context_id=basis["context_id"], work_id=basis["work_id"], revision_id=basis["revision_id"])
         async with _IMAGE_FILM_ROOT_LOCK_ASYNC:
             coordinator = handoff.producer_coordinator()
+        await before_send()
         members = []
         for index in range(intent["variants"]):
             edit = {

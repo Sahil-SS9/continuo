@@ -58,6 +58,19 @@ class HubHistoryTests(unittest.TestCase):
         self.now = [0.0]
         self.hub = self.mod.PreviewHub("ws://unused", clock=lambda: self.now[0])
 
+    def test_kj_takes_over_times_when_the_boundary_was_missed(self) -> None:
+        hub = self.hub
+        hub.watch("p")
+        hub.handle(json.dumps({"type": "executing", "data": {"prompt_id": "p", "node": "38"}}))
+        self.now[0] += .5
+        hub.handle(base.progress("p", 1, 2))
+        hub.handle(kj_step(1, 2))
+        hub.handle(base.progress("p", 2, 2))
+        hub.handle(kj_step(2, 2))
+        result = hub.history("p")
+        self.assertEqual(result["sigmas"], [])
+        self.assertEqual(result["step_times"], [None, 3170.0])
+
     def test_every_step_is_kept_and_survives_completion(self) -> None:
         self.hub.watch("p1")
         _feed(self.hub, "p1", 8)

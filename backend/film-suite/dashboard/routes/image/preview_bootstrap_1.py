@@ -38,6 +38,25 @@ def _image_preview_hub() -> Any:
     return _IMAGE_PREVIEW_HUB
 
 
+def _image_preview_prepare(local: bool = True) -> Any:
+    """Start during admission; the returned gate waits only just before a local send."""
+    try:
+        hub = _image_preview_hub() if local and importlib.util.find_spec("websockets") is not None else None
+        if hub is not None:
+            hub.ensure_started()
+    except Exception:  # noqa: BLE001 - a picture never depends on preview
+        hub = None
+
+    async def before_send() -> None:
+        try:
+            if hub is not None:
+                await hub.wait_ready()
+        except Exception:  # noqa: BLE001 - a picture never depends on preview
+            pass
+
+    return before_send
+
+
 def _image_preview_watch(job: Mapping[str, Any] | None) -> None:
     """Watch one ledger job's own prompt; never raises into a route."""
     try:

@@ -15,8 +15,12 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import json
+import os
 import secrets
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -49,6 +53,8 @@ class ReadyCollectTests(unittest.TestCase):
             patch = mock.patch.object(target, name, return_value=home)
             patch.start(); self.addCleanup(patch.stop)
 
+        patch = mock.patch.object(self.api._IMAGE_PREVIEW_HUB, "ensure_started", return_value=None)
+        patch.start(); self.addCleanup(patch.stop)
         self.views: list[dict] = []
         self.submits = 0
         self.poll_kind = "ready"
@@ -142,6 +148,172 @@ class ReadyCollectTests(unittest.TestCase):
         payload = self.post("/jobs/list", {"schema": "studio.jobs-list/1", "owner_scope": scope}).json()
         self.assertEqual(payload["sources"]["image"], "ok", payload)
         return {row["job_id"]: row for row in payload["jobs"] if row["module"] == "image"}
+
+    def _warm_prompt(self, websocket_delay):
+        from aiohttp import web
+        from tests.backend.test_kj_live_preview import kj_init, kj_step
+
+        ready, registered, rendered, relayed = (threading.Event() for _ in range(4))
+        shared, sockets = {}, {}
+        prompt_id = "warm-prompt"
+
+        def event(kind):
+            return json.dumps({"type": kind, "data": {"prompt_id": prompt_id}})
+
+        async def engine():
+            loop = asyncio.get_running_loop()
+            stop, emit_steps, completed = asyncio.Event(), asyncio.Event(), asyncio.Event()
+            shared.update(loop=loop, stop=stop, emit_steps=emit_steps)
+
+            async def websocket(request):
+                shared["ws_attempt"] = time.monotonic()
+                if websocket_delay is None:
+                    await stop.wait()
+                    return web.Response(status=503)
+                await asyncio.sleep(websocket_delay)
+                ws = web.WebSocketResponse()
+                await ws.prepare(request)
+                sid = request.query["clientId"]
+                sockets[sid] = ws
+                registered.set()
+                await ws.send_json({"type": "status", "data": {"sid": sid, "status": {}}})
+                try:
+                    async for _ in ws:
+                        pass
+                finally:
+                    sockets.pop(sid, None)
+                return ws
+
+            async def finish(client_id):
+                await emit_steps.wait()
+                if (ws := sockets.get(client_id)) is not None:
+                    from tests.backend.test_comfyui_preview import progress
+                    await ws.send_str(event("execution_start"))
+                    for step in (1, 2):
+                        await ws.send_str(progress(prompt_id, step, 2))
+                        await ws.send_str(kj_step(step, 2))
+                    await ws.send_str(event("execution_success"))
+                rendered.set()
+                completed.set()
+
+            async def prompt(request):
+                body = await request.json()
+                client_id = body["client_id"]
+                self.assertEqual(client_id, self.api._comfyui_preview_module.PREVIEW_CLIENT_ID)
+                shared["posted"] = time.monotonic()
+                ws = sockets.get(client_id)
+                shared["boundary_sent"] = ws is not None
+                if ws is not None:
+                    await ws.send_str(event("execution_start"))
+                    await ws.send_str(kj_init(2))  # cached engine: no socket at POST means this frame is lost
+                shared["finish"] = asyncio.create_task(finish(client_id))
+                return web.json_response({"prompt_id": prompt_id})
+
+            app = web.Application()
+            app.router.add_get("/ws", websocket)
+            app.router.add_post("/prompt", prompt)
+            runner = web.AppRunner(app, shutdown_timeout=2)
+            await runner.setup()
+            site = web.TCPSite(runner, "127.0.0.1", 0)
+            await site.start()
+            shared["port"] = runner.addresses[0][1]
+            ready.set()
+            try:
+                await stop.wait()
+                for ws in list(sockets.values()):
+                    await ws.close()
+            finally:
+                if (finish_task := shared.get("finish")) and not completed.is_set():
+                    finish_task.cancel()
+                    await asyncio.gather(finish_task, return_exceptions=True)
+                await runner.cleanup()
+
+        worker = threading.Thread(target=lambda: asyncio.run(engine()), daemon=True)
+        worker.start()
+        self.assertTrue(ready.wait(3))
+        port = shared["port"]
+        self.assertNotIn(port, (8188, 8000))
+        mod = self.api._comfyui_preview_module
+        hub = mod.PreviewHub(f"ws://127.0.0.1:{port}/ws?clientId={mod.PREVIEW_CLIENT_ID}")
+
+        def notice(_pid, _rev, state):
+            if state == "done":
+                relayed.set()
+
+        hub.on_change = notice
+        if (wait_ready := getattr(hub, "wait_ready", None)) is not None:
+            async def measure_wait():
+                shared["gate_start"] = time.monotonic()
+                await wait_ready()
+                shared["gate_end"] = time.monotonic()
+            hub.wait_ready = measure_wait
+
+        async def submit(_adapter, **_kwargs):
+            client = self.client_module.ComfyUIClient(f"http://127.0.0.1:{port}")
+            receipt = await client.submit({}, client_id=mod.PREVIEW_CLIENT_ID)
+            return self.adapter_module.SubmitOutcome("accepted", provider_prompt_id=receipt["prompt_id"])
+
+        try:
+            with mock.patch.object(self.api, "_IMAGE_PREVIEW_HUB", hub), \
+                    mock.patch.dict(os.environ, {"FILM_SUITE_COMFY_URL": f"http://127.0.0.1:{port}"}), \
+                    mock.patch.object(self.adapter_module.Krea2CreateAdapter, "submit", submit):
+                answer = self.post("/projects/image-producer/submit", {
+                    "schema": SCHEMA, "kind": "image_producer_submit", "owner_scope": SCRATCH,
+                    "operation_id": "imgop_" + secrets.token_hex(16), "prompt": "a grid",
+                    "seed": 1, "width": 1024, "height": 1024}).json()
+                self.assertIn("image_producer_job_id", answer, answer)
+                job = answer["image_producer_job_id"]
+                self.assertIn("boundary_sent", shared, answer)
+                if websocket_delay is not None:
+                    self.assertTrue(registered.wait(2))  # the old path connects after POST, so it only gets later steps
+                shared["loop"].call_soon_threadsafe(shared["emit_steps"].set)
+                self.assertTrue(rendered.wait(3))
+                if websocket_delay is not None:
+                    self.assertTrue(relayed.wait(2))
+                status = self.post("/projects/image-producer/status", {
+                    "schema": SCHEMA, "kind": "image_producer_status", "owner_scope": SCRATCH,
+                    "image_producer_job_id": job}).json()
+                self.assertEqual(status["state"], "published", status)
+
+                async def steps():
+                    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://t") as client:
+                        return (await client.get("/image/steps", params={"job": job, "scope": SCRATCH})).json()
+
+                history = asyncio.run(steps())
+                if websocket_delay is None:
+                    self.assertEqual(history["source"], "none")
+                    # Model checks also run after the socket starts. Measure only the added gate,
+                    # not those independent checks or the HTTP transport after the gate returns.
+                    self.assertIn("gate_end", shared)
+                    self.assertLessEqual(shared["gate_end"], shared["posted"])
+                    waited = shared["gate_end"] - shared["gate_start"]
+                    self.assertGreaterEqual(waited, .9)
+                    self.assertLess(waited, 1.3)
+                else:
+                    self.assertEqual(history["sigmas"], [1, .5, 0], history)
+                    self.assertTrue(shared["boundary_sent"])
+                    self.assertEqual((history["source"], [f["step"] for f in history["frames"]]), ("stored", [0, 1, 2]))
+                    self.assertEqual(history["step_times"], [None, 3170.0])
+        finally:
+            shared["loop"].call_soon_threadsafe(shared["stop"].set)
+            hub.close()
+            worker.join(4)
+        self.assertFalse(worker.is_alive())
+
+    def test_preview_admission_is_a_noop_without_websockets(self):
+        with mock.patch.object(self.api.importlib.util, "find_spec", return_value=None), \
+                mock.patch.object(self.api, "_image_preview_hub") as hub:
+            asyncio.run(self.api._image_preview_prepare()())
+        hub.assert_not_called()
+
+    def test_warm_prompt_has_a_reader_before_post(self):
+        self._warm_prompt(0)
+
+    def test_warm_prompt_waits_for_a_slow_websocket(self):
+        self._warm_prompt(.3)
+
+    def test_warm_prompt_publishes_when_websocket_never_answers(self):
+        self._warm_prompt(None)
 
     # ------------------------------------------------------------------ the path
     def test_listing_brings_a_rendered_picture_home_without_a_pane(self) -> None:

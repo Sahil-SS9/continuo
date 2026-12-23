@@ -223,9 +223,11 @@ def test_create_publishes_a_take_with_reported_size_and_recipe(tmp_path):
     fake = FakeCodex(tmp_path)
 
     async def run(scene, module):
-        with mock.patch.object(scene.api._IMAGE_PREVIEW_HUB, "watch") as watch:
+        with mock.patch.object(scene.api._IMAGE_PREVIEW_HUB, "watch") as watch, \
+                mock.patch.object(scene.api._IMAGE_PREVIEW_HUB, "ensure_started") as start:
             ans = await scene.http.post("/projects/image-producer/workflow-submit", json=body(controls={"quality": "medium", "aspect_ratio": "Landscape 1536×1024"}))
             watch.assert_not_called()  # the provider receipt is not a ComfyUI prompt
+            start.assert_not_called()
         assert ans.status_code == 200, ans.text
         receipt = ans.json()
         assert receipt["target_id"] == CREATE and receipt["state"] == "queued"

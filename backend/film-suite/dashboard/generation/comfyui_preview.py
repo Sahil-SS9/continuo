@@ -258,7 +258,7 @@ class PreviewHub:
         # gave a watched prompt a new step/frame or a new state. Runs on the
         # reader's loop; must be cheap and must not raise (guarded anyway).
         self._on_change: Callable[[str, int, str], Any] | None = None
-        self._connected = False
+        self._connected = self._ready = False
         self._available = True
         self._connects = 0
 
@@ -324,9 +324,9 @@ class PreviewHub:
             if self._loop is not None:
                 self._loop.call_soon_threadsafe(self._cancel)
         if thread is not None and thread is not threading.current_thread():
-            thread.join()
+            thread.join(timeout=3)
         with self._lock:
-            if self._thread is thread:
+            if self._thread is thread and (thread is None or not thread.is_alive()):
                 self._stopping = False
                 self._reset_socket_state()
 
@@ -336,6 +336,16 @@ class PreviewHub:
 
     async def stop(self) -> None:
         await asyncio.to_thread(self.close)
+
+    async def wait_ready(self) -> None:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 1
+        while loop.time() < deadline:
+            with self._lock:
+                if (self._ready or not self._available or self._stopping
+                        or self._thread is None or not self._thread.is_alive()):
+                    return
+            await asyncio.sleep(.01)
 
     def _open(self) -> Any:
         url = self.url
@@ -370,6 +380,8 @@ class PreviewHub:
                     await socket.send(json.dumps({"type": "feature_flags",
                                                   "data": {"supports_preview_metadata": True}}))
                     async for message in socket:
+                        with self._lock:
+                            self._ready = True  # ComfyUI sends status after registering the client id
                         self.handle(message, _own_socket=own_socket)
             except asyncio.CancelledError:
                 raise
@@ -384,7 +396,7 @@ class PreviewHub:
     # -- bookkeeping -------------------------------------------------------
     @_locked
     def _reset_socket_state(self) -> None:
-        self._connected = False
+        self._connected = self._ready = False
         self._current = self._progress_state = None
         self._early.clear()
         self._early_bytes = 0
@@ -585,12 +597,16 @@ class PreviewHub:
                 elif entry.kj is None and node == entry.node and maximum == entry.maximum and value < previous < maximum:
                     entry.native_frame = False
                     return
-                if entry.kj is None and value > previous and len(entry.step_times) < KJ_MAX_STEPS:
-                    start = entry.progress_at
-                    if entry.value is None and entry.sampler_start and node == entry.sampler_start[0]:
-                        start = entry.sampler_start[1]
-                    elapsed = round((now - start) * 1000, 1) if value == previous + 1 and start is not None else None
-                    entry.step_times.extend(([None] * (value - previous - 1) + [elapsed])[:KJ_MAX_STEPS - len(entry.step_times)])
+                if entry.kj is None:
+                    if not native_passes and (node != entry.node or value < previous):
+                        entry.step_times.clear()
+                        previous = 0
+                    if value > previous:
+                        start = entry.progress_at if previous else None
+                        if not previous and entry.sampler_start and node == entry.sampler_start[0]:
+                            start, entry.sampler_start = entry.sampler_start[1], None
+                        elapsed = round((now - start) * 1000, 1) if value == previous + 1 and start is not None else None
+                        entry.step_times[previous:] = [None] * (value - previous - 1) + [elapsed]
                 if entry.value != value or (entry.kj is None and entry.node != node):
                     entry.progress_at = now
                     entry.rev += 1
@@ -601,7 +617,7 @@ class PreviewHub:
         elif kind in ("execution_start", "executing", "execution_cached"):
             if kind == "executing" and entry.kj is None:
                 entry.native_frame = False
-                if entry.value is None and isinstance(node := data.get("node"), str):
+                if isinstance(node := data.get("node"), str):
                     entry.sampler_start = (node, self._clock())
             if kind == "executing" and data.get("node") is None:
                 self._finish(entry, "done")
@@ -669,7 +685,7 @@ class PreviewHub:
         frames = [{"step": k, "image_b64": v[0], "mime": v[1], "sigma": v[2], "delta": v[3], "step_ms": v[4], "bytes": v[5]}
                   for k, v in sorted(entry.history.items())]
         return {"total": entry.history_total, "w": w, "h": h, "sigmas": list(entry.sigmas), "deltas": list(entry.deltas),
-                "step_times": list(entry.step_times), "frames": frames, "done": entry.state in _TERMINAL}
+                "step_times": entry.step_times[:entry.history_total], "frames": frames, "done": entry.state in _TERMINAL}
 
     @_locked
     def mark_persisted(self, prompt_id: Any) -> None:
@@ -724,11 +740,12 @@ class PreviewHub:
             step, total = step + entry.kj_offset, total + entry.kj_offset
             if not joined and (total != entry.kj["total"] or step < entry.kj["step"]):
                 return  # a late step from another schedule is not part of this pass
-        if step == 0:
-            entry.deltas, entry.step_times = [], []
-        elif step == len(entry.deltas) + 1:
-            entry.deltas.append(_num(data.get("delta")))
-            entry.step_times.append(_num(data.get("step_ms")))
+        if step == 0 or entry.kj is None or (not joined and total != entry.kj["total"]):
+            entry.deltas, entry.step_times = [], []  # KJ owns the times, even when its boundary was missed
+        if step > len(entry.deltas):
+            gaps = [None] * (step - len(entry.deltas) - 1)
+            entry.deltas.extend(gaps + [_num(data.get("delta"))])
+            entry.step_times.extend(gaps + [_num(data.get("step_ms"))])
         image, mime = data.get("image"), data.get("mime") or "image/jpeg"
         w, h = data.get("w"), data.get("h")
         if type(image) is str and 0 < len(image) <= KJ_MAX_IMAGE_CHARS and mime in ("image/jpeg", "image/png", "image/webp"):

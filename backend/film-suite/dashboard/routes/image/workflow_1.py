@@ -176,6 +176,7 @@ async def image_workflow_submit(request: ImageWorkflowSubmitRequest) -> Any:
     workflow = _image_workflow_module()
     if (catalog_entry := workflow.entries().get(request.target_id)) is None:
         return _edit_error(422, "target_unavailable", _unregistered_target(request.target_id))  # w45-s4 item 6
+    before_send = _image_preview_prepare(not catalog_entry[0].get("provider_group"))
     request.controls = _canonical_image_controls(request.target_id, request.controls)  # w45-s1 item 3 (IMG-254)
     raw_sampling = request.sampling_fields()
     try:
@@ -271,6 +272,7 @@ async def image_workflow_submit(request: ImageWorkflowSubmitRequest) -> Any:
                 return refused
         # Batch (w1-imgout): picture i is its own ledger job with seed + i; picture 0 keeps the
         # single-picture key, so batch 1 is exactly the request before; a replay replays the whole run.
+        await before_send()
         members = []
         seed_default = snapshot["effective_input"]["workflow"]["controls"].get("seed", 0)
         for index in range(batch):

@@ -253,6 +253,17 @@ asyncio.run(asyncio.wait_for(tool(), 3))
         self.assertEqual(hub.snapshot("p")["state"], "connecting")
         await hub.stop()
 
+    def test_stuck_reader_has_a_bounded_join_and_cannot_restart(self) -> None:
+        hub = self.m.PreviewHub("ws://unused")
+        stuck = mock.Mock()
+        stuck.is_alive.return_value = True
+        hub._thread = stuck
+        hub.close()
+        self.assertLessEqual(stuck.join.call_args.kwargs["timeout"], 3)
+        self.assertTrue(hub._stopping)
+        hub.ensure_started()
+        self.assertIs(hub._thread, stuck)
+
     def test_encode_without_pillow_returns_small_raw_only(self) -> None:
         with mock.patch.dict("sys.modules", {"PIL": None}):
             small = self.m.encode_data_url(b"\xff\xd8tiny", "image/jpeg")

@@ -293,6 +293,7 @@ async def image_producer_submit(request: ImageProducerSubmitRequest) -> dict[str
     through untouched - the ledger validates its own envelope and must remain
     the only authority on what a valid request is.
     """
+    before_send = _image_preview_prepare()
     contract = _image_contract_module()
     requested_spec = request.render_spec or contract.default_render_spec(request.seed, request.width, request.height)
     sampling = request.sampling_fields()
@@ -348,6 +349,7 @@ async def image_producer_submit(request: ImageProducerSubmitRequest) -> dict[str
         refused = model_refusal or await _image_model_files_admit(requested_spec) or await _image_lora_admit(requested_spec)
         if refused is not None:
             return refused
+        await before_send()
         if requested_spec.get("schema") == "studio.krea2-render-spec/2":
             # Render spec v2: a run of N pictures is N ledger jobs, one picture
             # each, on the unchanged single-image publication seam.  Member 0

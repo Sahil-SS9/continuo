@@ -72,6 +72,7 @@ async def image_upscale_submit(request: ImageUpscaleRequest) -> Any:
     work, so Keep makes the next version); the Original stays as it is.  The same operation id
     with the same request is a replay (no second render); with another request a conflict.
     """
+    before_send = _image_preview_prepare()
     unknown = _edit_error(404, "picture_unknown", "The picture is unknown")
     try:
         upscale = _upscale_module()
@@ -150,6 +151,7 @@ async def image_upscale_submit(request: ImageUpscaleRequest) -> Any:
             return _edit_engine_unreachable()
         async with _IMAGE_FILM_ROOT_LOCK_ASYNC:
             coordinator = handoff.producer_coordinator()
+        await before_send()
         job = await coordinator.submit(key, snapshot, client_request_id=key)
         _image_preview_watch(job)
         _announce_image_jobs([(job["image_producer_job_id"], None, job.get("state"))], request.owner_scope)
