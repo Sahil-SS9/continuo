@@ -12,6 +12,19 @@ from tests.backend import test_comfyui_preview as preview
 from tests.backend import test_image_catalog_workflow as workflow
 from tests.backend import test_subscription_image as subscription
 from tests.backend import test_w46_catalog_live_preview as frames
+from tests.backend.helpers import load_repository_plugin_api
+
+
+@pytest.fixture(scope="module", autouse=True)
+def api_of_the_registered_package():
+    """Files that ran before may have loaded the backend again. The kept API then uses other module objects than an import
+    by name returns, and a stand-in for the engine set on the imported ones never reaches it."""
+    modules = workflow.support.Modules
+    kept = modules.load()
+    if importlib.import_module("film_suite_generation.comfy_endpoint") is not kept._image_follow_endpoint:
+        modules.api = load_repository_plugin_api()
+    yield
+    modules.api = kept
 
 
 @pytest.fixture(autouse=True)
