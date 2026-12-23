@@ -107,6 +107,84 @@ class ModelFilesTests(unittest.TestCase):
         self.assertEqual([row["name"] for row in body["local"]["diffusion_model"]], ["krea2_turbo_int8_convrot.safetensors", CUSTOM, "old_unet.gguf"])
         self.assertEqual(self.post({"schema": SCHEMA, "kind": "image_producer_model_files", "path": "C:/x"}).status_code, 422)
 
+    def test_picker_only_projects_live_and_local_lists(self) -> None:
+        names = {
+            "diffusion_model": ("diffusion_models", "drama3_fp8experts_bf16.safetensors", CUSTOM,
+                                "minimax_h3_fl2va_pruned_int8_convrot.safetensors", "seedvr2_7b_int8_convrot.safetensors"),
+            "text_encoder": ("text_encoders", "t5-base.safetensors", "qwen3vl_4b_fp8_scaled.safetensors",
+                             "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"),
+            "vae": ("vae", "minimax_h3_video_vae_fp16.safetensors", "qwen_image_vae.safetensors",
+                    "other_vae.safetensors", "seedvr2_ema_vae_fp16.safetensors"),
+        }
+        raw = {}
+        for role, (folder, hidden, *visible) in names.items():
+            directory = self.root / folder
+            for name in (hidden, *visible):
+                (directory / name).write_bytes(b"x")
+            (directory / "nested").mkdir()
+            (directory / "nested" / hidden).write_bytes(b"x")
+            raw[role] = [hidden, *visible, f"nested/{hidden}", f"nested\\{hidden}"]
+        sa3_encoder = "t5gemma_b_b_ul2.safetensors"
+        (self.root / "text_encoders" / sa3_encoder).write_bytes(b"x")
+        raw["text_encoder"].append(sa3_encoder)
+        self.fake(unet=raw["diffusion_model"], clip=raw["text_encoder"], vae=raw["vae"])
+        default = self.spec.default_spec_v2(1, 1024, 1024)
+        choices = self.spec.v2_file_choices()
+        recipe = {**default, "files": {role: entry[1] for role, entry in names.items()}}
+
+        def unfiltered():
+            self.assertEqual(asyncio.run(self.api._image_live_model_files()), raw)
+            self.assertEqual(self.spec.v2_file_choices(), choices)
+            self.assertEqual(self.spec.default_spec_v2(1, 1024, 1024), default)
+            self.assertIsNone(asyncio.run(self.api._image_model_files_admit(recipe)))
+            self.assertEqual(self.spec.missing_files(recipe), [])
+            with mock.patch.object(self.api, "_image_live_loras", new=mock.AsyncMock(return_value=[])):
+                self.assertIsNone(asyncio.run(self.api._image_model_missing_before_w45(recipe)))
+            self.assertEqual(self.spec.validate_spec(recipe)["files"], recipe["files"])
+
+        unfiltered()
+        request = {"schema": SCHEMA, "kind": "image_producer_model_files"}
+        with mock.patch.object(self.api, "_IMAGE_NON_IMAGE_FILES", frozenset()):
+            before_live = self.post(request).json()["roles"]
+        live = self.post(request).json()
+        self.assertEqual(live["state"], "ready")
+        for role, (_, hidden, *visible) in names.items():
+            omitted = {hidden, sa3_encoder} if role == "text_encoder" else {hidden}
+            self.assertEqual({row["name"] for row in before_live[role]}, {*visible, *omitted}, role)
+            self.assertEqual({row["name"] for row in live["roles"][role]}, set(visible), role)
+        unfiltered()
+
+        async def down(client_self, class_type):
+            raise self.api._comfy_client_module.ComfyClientError("down", reason_code="unreachable")
+        with mock.patch.object(self.api._comfy_client_module.ComfyUIClient, "object_info", down):
+            local = self.post({**request, "refresh": True}).json()
+            with mock.patch.object(self.api, "_IMAGE_NON_IMAGE_FILES", frozenset()):
+                before_local = self.api._image_model_files_local(self.spec)
+        self.assertEqual((local["state"], local["roles"]), ("unreachable", None))
+        for role, rows in local["local"].items():
+            live_names = {row["name"] for row in live["roles"][role]}
+            omitted = {row["name"] for row in before_live[role]} - live_names
+            self.assertEqual(rows, [row for row in before_local[role] if row["name"] not in omitted])
+            self.assertEqual([row for row in rows if row["name"] in live_names], live["roles"][role])
+        self.assertEqual(self.spec.missing_files(recipe), [])
+
+    def test_a_future_image_use_keeps_a_file_in_the_picker(self) -> None:
+        name = "synthetic_shared_weights.safetensors"
+        (self.root / "diffusion_models" / name).write_bytes(b"x")
+        variant = {"files": {"diffusion_model": {"folder": "diffusion_models", "names": [name]}}}
+        voice = {"kind": "voice", "variants": [variant]}
+        image = {"kind": "image", "variants": [variant]}
+        target = {"kind": "image", "models": [{"folder": "unet", "filename": name}]}
+        for families, manifests, expected in (
+            ([voice], [], []), ([voice, image], [], [name]), ([voice], [target], [name]),
+            ([voice], [{**target, "kind": "unknown"}], [name]),
+        ):
+            with self.subTest(families=families, manifests=manifests):
+                blocked = self.api._image_non_image_files({"families": families}, manifests)
+                with mock.patch.object(self.api, "_IMAGE_NON_IMAGE_FILES", blocked):
+                    rows = self.api._image_model_files_rows(self.spec, {"diffusion_model": [name]})
+                self.assertEqual([row["name"] for row in rows["diffusion_model"]], expected)
+
     def test_admission_requires_exact_live_membership_for_non_catalog_files(self) -> None:
         self.fake(unet=["krea2_turbo_int8_convrot.safetensors", CUSTOM])
         good = {**self.spec.default_spec_v2(1, 1024, 1024)}

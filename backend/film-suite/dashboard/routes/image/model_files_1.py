@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 
-# --- WP6 M2: every model file ComfyUI can load, per Krea 2 file role --------
+# --- WP6 M2: model files per Krea 2 file role ------------------------------
 # The lists come from the running engine's /object_info loader inputs (GET
 # only, cached briefly).  A file outside the catalog may be submitted only when
 # its bare name is an exact member of this live list; the render-spec contract
@@ -151,6 +151,49 @@ async def _image_model_missing(spec: Any) -> JSONResponse | None:
         "missing": missing}})
 
 
+def _image_non_image_files(catalog, manifests):
+    """Use declared file roles and target types, never the spelling of a model name."""
+    uses = {}
+
+    def record(data, kind):
+        if isinstance(data, dict):
+            folder = data.get("folder")
+            if isinstance(folder, str):
+                for name in (*data.get("names", []), data.get("name"), data.get("filename")):
+                    if isinstance(name, str):
+                        uses.setdefault(name, set()).add((folder, kind))
+            data = list(data.values())
+        if isinstance(data, list):
+            for value in data:
+                record(value, kind)
+
+    for family in catalog["families"]:
+        for variant in family["variants"]:
+            record(variant["files"], family["kind"])
+    for manifest in manifests:
+        kind, schema = manifest.get("kind"), manifest.get("schema")
+        if kind is None and schema == "studio.comfy-workflow/1" and (manifest.get("output") or {}).get("mime") == "video/mp4":
+            kind = "video"
+        if kind is None and schema in {"studio.audio-stems-workflow/1", "studio.audio-effects-workflow/1"}:
+            kind = "audio"
+        record(manifest, kind)
+    return frozenset((folder, name) for name, refs in uses.items()
+                     if all(kind in {"audio", "music", "voice", "video"} for _, kind in refs) for folder, _ in refs)
+
+
+try:
+    _file_manifests = [json.loads(path.read_bytes()) for path in _comfy_workflow_root().glob("*/manifest.json")]
+    _upscale_manifest = importlib.import_module(_GENERATION_PACKAGE_NAME + ".image_upscale").MANIFEST
+    if not _file_manifests:
+        raise ValueError("Target manifests unavailable")
+    _file_manifests.append({"kind": "image", "models": [
+        {"folder": folder, "name": _upscale_manifest[key]} for key, folder in
+        (("model", "diffusion_models"), ("vae", "vae"))]})
+    _IMAGE_NON_IMAGE_FILES = _image_non_image_files(_model_catalog_module.catalog_view(), _file_manifests)
+except (OSError, ValueError, KeyError, TypeError, AttributeError, ImportError):
+    _IMAGE_NON_IMAGE_FILES = frozenset()  # Without complete evidence, show the file.
+
+
 def _image_model_files_rows(spec_module: Any, lists: dict[str, list[str]]) -> dict[str, list[dict[str, Any]]]:
     choices = spec_module.v2_file_choices()
     rows: dict[str, list[dict[str, Any]]] = {}
@@ -159,7 +202,8 @@ def _image_model_files_rows(spec_module: Any, lists: dict[str, list[str]]) -> di
         rows[role] = [
             {"name": name, "known": name in known, **({"variant": known[name]} if name in known else {})}
             for name in sorted(set(names), key=str.lower)
-            if name in known or spec_module.custom_file_folder(role, name) is not None
+            if name in known or (spec_module.custom_file_folder(role, name) is not None and not any(
+                (folder, name) in _IMAGE_NON_IMAGE_FILES for folder in spec_module.V2_ROLE_FOLDERS[role]))
         ]
     return rows
 
@@ -182,7 +226,7 @@ def _image_model_files_local(spec_module: Any) -> dict[str, list[dict[str, Any]]
 
 @project_router.post("/projects/image-producer/model-files")
 async def image_producer_model_files(request: ImageModelFilesRequest) -> Any:
-    """Every file ComfyUI lists for the diffusion model, text encoder and VAE loaders."""
+    """Krea 2 model picker rows for the diffusion model, text encoder and VAE loaders."""
     from importlib import import_module
     spec_module = import_module(_image_contract_module().__package__ + ".krea2_render_spec")
     try:

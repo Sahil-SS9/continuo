@@ -327,12 +327,15 @@ class TopLevelRouteLoaderTests(unittest.TestCase):
         # ``comfy_endpoint`` (w39-p2-tester 123575a6): routes/generation/bootstrap_1.py loads
         # ``comfyui_client`` by path inside this package and its ``from .comfy_endpoint import ...``
         # registers the one address module here; it belongs to the second package, not the first.
+        # The Krea picker reads the image-upscale manifest at load; its failure classifier is a pure dependency.
         self.assertEqual(
             sorted(name for name in sys.modules if name.startswith(f"{_GENERATION_PACKAGE}.")),
             [
                 f"{_GENERATION_PACKAGE}.comfy_endpoint",
+                f"{_GENERATION_PACKAGE}.comfy_failure",
                 f"{_GENERATION_PACKAGE}.contract",
                 f"{_GENERATION_PACKAGE}.image_contract",
+                f"{_GENERATION_PACKAGE}.image_upscale",
                 f"{_GENERATION_PACKAGE}.legacy_plugin_migration",
             ],
         )

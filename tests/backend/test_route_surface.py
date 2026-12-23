@@ -271,13 +271,14 @@ def test_extracted_declarations_are_ast_identical_to_generic_image_admission():
     # Audio stop shares one take lifecycle and replaces the separate music/voice prompt watchers.
     # The shared lazy loader adds its three bootstrap statements; HTTP declarations do not change.
     # Image sampling adds request models and helpers; _job_render_spec moves unchanged to the request area.
-    assert len(declarations) == 2488
+    # The Krea picker derives its exclusions from the catalog and target manifests.
+    assert len(declarations) == 2490
     # The sha256 of the same declarations in canonical form: every AST node with its field names and values, so a
     # changed body, signature, default, constant, decorator or docstring changes it, a comment does not. The value pins
     # the route code itself, not only its size. After an intended change take the new value from this test's failure
     # and name the declarations whose bodies changed in the commit message; the history of earlier values is in git.
     assert hashlib.sha256(canonical.encode()).hexdigest() == (
-        '4ed202d9f43f4a01c09b44e7a04b0e7b8e53738ddd18c44d94af5bdf7f756105'
+        'a3c8f8ad7984ffb30430c4d779b16a7971c9e4408ebee6d364a7414daffee77d'
     )
 
 
