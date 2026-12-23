@@ -24,6 +24,7 @@ and optional Pillow; both missing is reported honestly, never raised.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import base64
 import binascii
 import io
@@ -33,9 +34,11 @@ import re
 import secrets
 import shutil
 import struct
+import threading
 import time
 from collections import OrderedDict, deque
 from datetime import datetime, timezone
+from functools import wraps
 from pathlib import Path
 # Lane w47-q3: the one Windows file-sharing retry rule for replaced state files (studio_core/win_io.py, stdlib, by path).
 import importlib.util as _win_io_import
@@ -209,8 +212,22 @@ def encode_data_url(frame: bytes | None, mime: str | None) -> str | None:
     return None
 
 
+def _locked(method):
+    @wraps(method)
+    def call(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return call
+
+
+def _shared(name):
+    return property(_locked(lambda self: getattr(self, name)), _locked(lambda self, value: setattr(self, name, value)))
+
+
 class PreviewHub:
-    """Latest frame + progress per watched prompt; one reader task per loop."""
+    """Latest frame + progress per watched prompt; one dedicated reader per hub."""
+
+    available, connected, connects, on_change = map(_shared, ("_available", "_connected", "_connects", "_on_change"))
 
     def __init__(
         self,
@@ -228,73 +245,116 @@ class PreviewHub:
         self._entries: "OrderedDict[str, _Entry]" = OrderedDict()
         self._early: deque[tuple[float, str, bytes]] = deque()
         self._early_bytes = 0
-        self._early_timer: asyncio.TimerHandle | None = None
+        self._lock = threading.RLock()
         self._current: str | None = None
         self._progress_state: tuple[str, dict] | None = None
+        self._thread: threading.Thread | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
         self._task: asyncio.Task | None = None
+        self._stopping = self._refresh_queued = False
+        self._next_context = None
         self._handled: str | None = None
         # Weg A1: called as on_change(prompt_id, rev, state) after a message
         # gave a watched prompt a new step/frame or a new state. Runs on the
         # reader's loop; must be cheap and must not raise (guarded anyway).
-        self.on_change: Callable[[str, int, str], Any] | None = None
-        self.connected = False
-        self.available = True
-        self.connects = 0
+        self._on_change: Callable[[str, int, str], Any] | None = None
+        self._connected = False
+        self._available = True
+        self._connects = 0
 
     @property
     def url(self) -> str:
         return self._url if self._url is not None else _endpoint.comfy_ws_url(PREVIEW_CLIENT_ID)
 
     # -- lifecycle ---------------------------------------------------------
+    @_locked
     def ensure_started(self) -> None:
-        """Start the single reader on the running loop; never blocks. A reader still on an address that is no
-        longer the configured one is replaced (lane w41-settings item 1: a saved address reaches the preview)."""
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
+        """Start once, or ask the reader to check the address off the caller's loop."""
+        if self._stopping:
             return
-        task = self._task
-        if task is not None and not task.done() and task.get_loop() is loop:
-            try:
-                current = self.url
-            except ValueError:  # an invalid address: the reader stays as it is; requests state the fact
+        if self._thread is None or not self._thread.is_alive():
+            context = contextvars.copy_context()
+            self._thread = threading.Thread(target=lambda: context.run(asyncio.run, self._reader()),
+                                            name="filmsuite-comfyui-preview", daemon=True)
+            self._thread.start()
+        elif self._loop is not None and not self._refresh_queued:
+            self._refresh_queued = True
+            self._loop.call_soon_threadsafe(self._refresh)
+
+    def _refresh(self) -> None:
+        with self._lock:
+            self._refresh_queued = False
+            opened = self._opened_url
+        try:
+            if opened is None or self.url == opened:
                 return
-            if self._opened_url is None or self._opened_url == current:
-                return
-            task.cancel()
-        self._reset_socket_state()
-        self.connected = False
-        self._task = loop.create_task(self._run(), name="filmsuite-comfyui-preview")
+        except ValueError:
+            return  # an invalid setting does not replace a working connection
+        with self._lock:
+            if not self._stopping:
+                self._opened_url = None
+                self._next_context = contextvars.copy_context()
+                self._reset_socket_state()
+                self._cancel()
+
+    async def _reader(self) -> None:
+        try:
+            while True:
+                with self._lock:
+                    if self._stopping:
+                        return
+                    self._loop = asyncio.get_running_loop()
+                    self._task = asyncio.create_task(self._run(), context=self._next_context)
+                    self._next_context = None
+                try:
+                    await self._task
+                    return
+                except asyncio.CancelledError:
+                    pass  # finish closing before replacing the socket
+        finally:
+            with self._lock:
+                self._loop = self._task = self._opened_url = None
+                self._refresh_queued = False
+                self._reset_socket_state()
+
+    def close(self) -> None:
+        with self._lock:
+            self._stopping = True
+            thread = self._thread
+            if self._loop is not None:
+                self._loop.call_soon_threadsafe(self._cancel)
+        if thread is not None and thread is not threading.current_thread():
+            thread.join()
+        with self._lock:
+            if self._thread is thread:
+                self._stopping = False
+                self._reset_socket_state()
+
+    def _cancel(self) -> None:
+        if self._task is not None and not self._task.cancelling():
+            self._task.cancel()
 
     async def stop(self) -> None:
-        task, self._task = self._task, None
-        self._reset_socket_state()
-        self.connected = False
-        if task is not None and not task.done():
-            task.cancel()
-            try:
-                await task
-            except BaseException:  # noqa: BLE001 - cancellation of our own task
-                pass
+        await asyncio.to_thread(self.close)
 
     def _open(self) -> Any:
         url = self.url
-        self._opened_url = url
+        self._opened_url = url  # reader-loop only
         if self._connect is not None:
             return self._connect(url)
         from websockets.asyncio.client import connect  # type: ignore[import-not-found]
 
         return connect(url, max_size=MAX_FRAME_BYTES + 65_536, open_timeout=3, proxy=None,
-                       ping_interval=20, ping_timeout=20, compression=None)
+                       close_timeout=1, ping_interval=20, ping_timeout=20, compression=None)
 
     async def _run(self) -> None:
-        reader = asyncio.current_task()
         attempt = 0
         while True:
             try:
                 opener = self._open()
             except ImportError:
-                self.available = False
+                with self._lock:
+                    self._available = False
                 return
             except ValueError:  # an invalid configured address: no connection, asked again after the backoff
                 opener = None
@@ -303,38 +363,33 @@ class PreviewHub:
                     raise ConnectionError("no valid ComfyUI address")
                 async with opener as socket:
                     own_socket = parse_qs(urlsplit(self._opened_url or "").query).get("clientId") == [PREVIEW_CLIENT_ID]
-                    self.connected = True
-                    self.connects += 1
+                    with self._lock:
+                        self._available = self._connected = True
+                        self._connects += 1
                     attempt = 0
                     await socket.send(json.dumps({"type": "feature_flags",
                                                   "data": {"supports_preview_metadata": True}}))
                     async for message in socket:
-                        if self._task is not reader:
-                            return
                         self.handle(message, _own_socket=own_socket)
             except asyncio.CancelledError:
                 raise
             except Exception:  # noqa: BLE001 - ComfyUI off or dropped: retry later
                 pass
             finally:
-                if self._task is reader:
-                    self._reset_socket_state()
-                    self.connected = False
-            if self._task is not reader:
-                return
+                self._reset_socket_state()
             delay = self._backoff[min(attempt, len(self._backoff) - 1)]
             attempt += 1
             await asyncio.sleep(delay)
 
     # -- bookkeeping -------------------------------------------------------
+    @_locked
     def _reset_socket_state(self) -> None:
+        self._connected = False
         self._current = self._progress_state = None
         self._early.clear()
         self._early_bytes = 0
-        if self._early_timer is not None:
-            self._early_timer.cancel()
-            self._early_timer = None
 
+    @_locked
     def watch(self, prompt_id: str, *, pass_steps: int | None = None, pass_nodes: dict[str, tuple[int, int]] | None = None) -> None:
         if type(prompt_id) is not str or not 1 <= len(prompt_id) <= 256:
             return
@@ -343,7 +398,7 @@ class PreviewHub:
         if entry is None:
             entry = self._entries[prompt_id] = _Entry()
         if entry.pass_steps is None:
-            entry.pass_steps, entry.pass_nodes = pass_steps, pass_nodes
+            entry.pass_steps, entry.pass_nodes = pass_steps, dict(pass_nodes) if pass_nodes else None
         entry.touched = self._clock()
         self._entries.move_to_end(prompt_id)
         while len(self._entries) > MAX_WATCHED:
@@ -353,13 +408,7 @@ class PreviewHub:
                 self._entries.popitem(last=False)
             else:
                 del self._entries[victim]
-        # Audio workers can watch from a thread; the early-frame buffer belongs to the reader loop.
-        try:
-            on_reader_loop = self._task is not None and asyncio.get_running_loop() is self._task.get_loop()
-        except RuntimeError:
-            on_reader_loop = False
-        if on_reader_loop:
-            self._replay_early(prompt_id)
+        self._replay_early(prompt_id)
 
     def _replay_early(self, prompt_id: str) -> None:
         self._prune_early()
@@ -372,19 +421,14 @@ class PreviewHub:
             else:
                 self._early.append((expires, pid, raw))
         for raw in matching:
-            self.handle(raw.decode("utf-8"), _replay_for=prompt_id)
+            notice = self._receive(raw.decode("utf-8"), False, prompt_id)
+            if notice and self._loop is not None:
+                self._loop.call_soon_threadsafe(self._notify, *notice)
 
     def _prune_early(self) -> None:
         now = self._clock()
         while self._early and self._early[0][0] <= now:
             self._early_bytes -= len(self._early.popleft()[2])
-
-    def _expire_early(self) -> None:
-        self._early_timer = None
-        self._prune_early()
-        if self._early:
-            self._early_timer = asyncio.get_running_loop().call_later(
-                max(0, self._early[0][0] - self._clock()), self._expire_early)
 
     def _hold_early(self, prompt_id: Any, message: str) -> None:
         if type(prompt_id) is not str or not 1 <= len(prompt_id) <= 256 or len(message) > EARLY_MAX_BYTES:
@@ -397,8 +441,6 @@ class PreviewHub:
             self._early_bytes -= len(self._early.popleft()[2])
         self._early.append((self._clock() + EARLY_SECONDS, prompt_id, raw))
         self._early_bytes += len(raw)
-        if self._early_timer is None:
-            self._early_timer = asyncio.get_running_loop().call_later(EARLY_SECONDS, self._expire_early)
 
     def _expire(self) -> None:
         now = self._clock()
@@ -420,20 +462,27 @@ class PreviewHub:
 
     def handle(self, message: Any, *, _own_socket: bool = False, _replay_for: str | None = None) -> None:
         """Apply one websocket message; foreign prompts are ignored."""
+        with self._lock:
+            notice = self._receive(message, _own_socket, _replay_for)
+        if notice:
+            self._notify(*notice)
+
+    def _receive(self, message, own_socket, replay_for):
         self._handled = None
-        self._apply(message, own_socket=_own_socket, replay_for=_replay_for)
-        prompt_id, callback = self._handled, self.on_change
-        if prompt_id is None or callback is None:
-            return
-        entry = self._entries.get(prompt_id)
-        if entry is None:
+        self._apply(message, own_socket=own_socket, replay_for=replay_for)
+        prompt_id, callback = self._handled, self._on_change
+        if callback is None or (entry := self._entries.get(prompt_id)) is None:
             return
         mark = (entry.rev, entry.frame_seq, entry.state)
         if mark == entry.announced:
             return
         entry.announced = mark
+        return callback, prompt_id, entry.rev, entry.state
+
+    @staticmethod
+    def _notify(callback, *args) -> None:
         try:
-            callback(prompt_id, entry.rev, entry.state)
+            callback(*args)
         except Exception:  # noqa: BLE001 - a listener never breaks the reader
             pass
 
@@ -610,6 +659,7 @@ class PreviewHub:
                 other.history.clear()
                 other.history_bytes = 0
 
+    @_locked
     def history(self, prompt_id: Any) -> dict[str, Any] | None:
         """The step history of one prompt (frames as received), or None."""
         entry = self._entries.get(prompt_id) if type(prompt_id) is str else None
@@ -621,6 +671,7 @@ class PreviewHub:
         return {"total": entry.history_total, "w": w, "h": h, "sigmas": list(entry.sigmas), "deltas": list(entry.deltas),
                 "step_times": list(entry.step_times), "frames": frames, "done": entry.state in _TERMINAL}
 
+    @_locked
     def mark_persisted(self, prompt_id: Any) -> None:
         """The take's steps are on disk: free the memory, never record again."""
         entry = self._entries.get(prompt_id) if type(prompt_id) is str else None
@@ -694,6 +745,7 @@ class PreviewHub:
         if entry.state == "waiting":
             entry.state = "running"
 
+    @_locked
     def live(self, prompt_id: str) -> dict[str, Any]:
         """The live step view of one prompt (KJ node if it reported, else progress)."""
         self._expire()
@@ -719,11 +771,12 @@ class PreviewHub:
                 "step_times": list(entry.step_times), "image_b64": entry.kj_image, "mime": entry.kj_mime}
 
     # -- reads -------------------------------------------------------------
+    @_locked
     def snapshot(self, prompt_id: str) -> dict[str, Any]:
         """Public, path-free state for one prompt; never encodes (cheap)."""
         self._expire()
         entry = self._entries.get(prompt_id)
-        if not self.available:
+        if not self._available:
             state = "unavailable"
         elif entry is None:
             state = "waiting"
@@ -745,17 +798,20 @@ class PreviewHub:
         }
 
     async def data_url(self, prompt_id: str) -> str | None:
-        entry = self._entries.get(prompt_id)
-        if entry is None or entry.frame is None:
-            return None
-        if entry.encoded is not None and entry.encoded[0] == entry.frame_seq:
-            return entry.encoded[1]
-        seq, frame, mime = entry.frame_seq, entry.frame, entry.mime
+        with self._lock:
+            entry = self._entries.get(prompt_id)
+            if entry is None or entry.frame is None:
+                return None
+            if entry.encoded is not None and entry.encoded[0] == entry.frame_seq:
+                return entry.encoded[1]
+            seq, frame, mime = entry.frame_seq, entry.frame, entry.mime
         url = await asyncio.to_thread(encode_data_url, frame, mime)
-        if entry.frame_seq == seq:
-            entry.encoded = (seq, url)
+        with self._lock:
+            if self._entries.get(prompt_id) is entry and entry.frame_seq == seq:
+                entry.encoded = (seq, url)
         return url
 
+    @_locked
     def size(self) -> int:
         return len(self._entries)
 

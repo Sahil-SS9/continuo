@@ -14,6 +14,9 @@ import io
 import json
 import secrets
 import struct
+import subprocess
+import sys
+import threading
 import tempfile
 import unittest
 from pathlib import Path
@@ -199,6 +202,48 @@ class PreviewHubTests(unittest.IsolatedAsyncioTestCase):
             self.assertGreaterEqual(hub.connects, 3)
             self.assertEqual(hub.snapshot(own)["step"], 1)
             await hub.stop()
+
+    async def test_reader_concurrent_starts_stop_and_restart(self) -> None:
+        async with FakeComfy() as server:
+            hub = self.m.PreviewHub(f"ws://127.0.0.1:{server.port}/ws?clientId=x")
+            self.addAsyncCleanup(hub.stop)
+            before = set(threading.enumerate())
+            await asyncio.gather(*(asyncio.to_thread(hub.ensure_started) for _ in range(8)))
+            await asyncio.wait_for(server.sent.wait(), 3)
+            readers = [thread for thread in set(threading.enumerate()) - before if thread.name == "filmsuite-comfyui-preview"]
+            self.assertEqual(len(readers), 1)
+            self.assertTrue(readers[0].daemon)
+            self.assertEqual(len(server.paths), 1)
+            await hub.stop()
+            self.assertFalse(readers[0].is_alive())
+            server.sent.clear()
+            hub.ensure_started()
+            await asyncio.wait_for(server.sent.wait(), 3)
+            self.assertEqual(len(server.paths), 2)
+            await hub.stop()
+
+    async def test_reader_does_not_hold_a_short_lived_process_open(self) -> None:
+        async with FakeComfy() as server:
+            script = """
+import asyncio, atexit, importlib.util, sys
+spec = importlib.util.spec_from_file_location('preview', sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+hub = module.PreviewHub(sys.argv[2])
+atexit.register(hub.close)
+async def tool():
+    hub.ensure_started()
+    while not hub.connected:
+        await asyncio.sleep(.01)
+asyncio.run(asyncio.wait_for(tool(), 3))
+"""
+            result = await asyncio.to_thread(
+                subprocess.run, [sys.executable, "-B", "-c", script, str(Path(self.m.__file__)),
+                                 f"ws://127.0.0.1:{server.port}/ws?clientId=x"],
+                capture_output=True, text=True, timeout=8)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stderr, "")
+            self.assertEqual(len(server.paths), 1)
 
     async def test_comfyui_off_is_connecting_not_an_error(self) -> None:
         hub = self.m.PreviewHub("ws://127.0.0.1:9/ws?clientId=x", backoff=(0.05,))

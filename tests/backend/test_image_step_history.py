@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import secrets
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -401,6 +403,104 @@ class StepsRouteTests(base.PreviewRouteTests):
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://t", timeout=30) as c:
                 return await c.get("/image/steps", params=params)
         return asyncio.run(call())
+
+    def _chat_reader(self, continuous):
+        import httpx
+        from websockets.sync.server import serve
+
+        ready, send, sent, received, closed = (threading.Event() for _ in range(5))
+        paths = []
+        prompt = []
+
+        def engine(socket):
+            paths.append(socket.request.path)
+            self.assertEqual(json.loads(socket.recv(timeout=3))["type"], "feature_flags")
+            ready.set()
+            if send.wait(5):
+                socket.send(json.dumps({"type": "execution_start", "data": {"prompt_id": prompt[0]}}))
+                for message in (kj_init(2), kj_step(1, 2), kj_step(2, 2)):
+                    socket.send(message)
+                socket.send(json.dumps({"type": "execution_success", "data": {"prompt_id": prompt[0]}}))
+                sent.set()
+            try:
+                for _ in socket:
+                    pass
+            finally:
+                closed.set()
+
+        def changed(pid, rev, state):
+            if state == "done" and pid == prompt[0]:
+                received.set()
+
+        async def submit():
+            response = await request("POST", "/projects/image-producer/submit", json={
+                "schema": base.SCHEMA, "kind": "image_producer_submit", "owner_scope": SCRATCH,
+                "operation_id": "imgop_" + secrets.token_hex(16), "prompt": "a grid",
+                "seed": 1, "width": 1024, "height": 1024})
+            job = response["image_producer_job_id"]
+            store = self.api._image_operations_handoff(self.root, SCRATCH).producer_jobs()
+            prompt.append(store.get_job(job)["provider"]["prompt_id"])
+            return job
+
+        async def request(method, path, **kwargs):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://t") as c:
+                response = await c.request(method, path, **kwargs)
+                self.assertEqual(response.status_code, 200, response.text)
+                return response.json()
+
+        async def poll(job):
+            polled = await request("POST", "/projects/image-producer/status", json={
+                "schema": base.SCHEMA, "kind": "image_producer_status", "owner_scope": SCRATCH,
+                "image_producer_job_id": job})
+            self.assertEqual(polled["image_producer_job_id"], job)
+
+        async def steps(job):
+            return await request("GET", "/image/steps", params={"job": job, "scope": SCRATCH})
+
+        def engine_run():
+            ready.wait(2)
+            send.set()
+            received.wait(1)
+
+        async def desktop():
+            job = await submit()
+            await asyncio.to_thread(engine_run)
+            await poll(job)
+            return await steps(job)
+
+        def chat(worker):
+            with asyncio.Runner() as tool_loop:
+                job = tool_loop.run(submit())
+                engine_run()  # No caller loop runs while the websocket receives the entire take.
+            worker.submit(lambda: asyncio.run(poll(job))).result(timeout=5)
+            return worker.submit(lambda: asyncio.run(steps(job))).result(timeout=5)
+
+        with serve(engine, "127.0.0.1", 0) as server, ThreadPoolExecutor(max_workers=1) as worker:
+            port = server.socket.getsockname()[1]
+            self.assertNotIn(port, (8188, 8000))
+            self.hub._url = f"ws://127.0.0.1:{port}/ws?clientId={self.api._comfyui_preview_module.PREVIEW_CLIENT_ID}"
+            del self.hub.ensure_started  # exercise the real startup path for this route test
+            self.hub.on_change = changed
+            server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+            server_thread.start()
+            try:
+                result = asyncio.run(desktop()) if continuous else chat(worker)
+                self.assertEqual(result["source"], "memory", result)
+                self.assertEqual(result["sigmas"], [1, .5, 0])
+                self.assertEqual([frame["step"] for frame in result["frames"]], [0, 1, 2])
+                self.assertTrue(sent.is_set())
+                self.assertEqual(len(paths), 1)
+            finally:
+                asyncio.run(self.hub.stop())
+                server.shutdown()
+                server_thread.join(3)
+            self.assertTrue(closed.wait(2))
+
+    def test_chat_reader_between_tool_loops(self) -> None:
+        self._chat_reader(continuous=False)
+
+    def test_chat_reader_with_continuously_running_loop(self) -> None:
+        self._chat_reader(continuous=True)
 
     def test_memory_then_persisted_on_publish_with_frames_and_ownership(self) -> None:
         job_id, prompt_id = self.submit()

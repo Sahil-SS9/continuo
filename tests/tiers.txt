@@ -164,6 +164,8 @@ tests/backend/test_image_state_store.py::EnumerateAfterSecondRevisionTests::test
 tests/backend/test_image_state_store.py::ImageStateStoreTests::test_real_handle_relative_profile_enumeration_binds_root_context_state_and_records | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_image_state_store.py::KeepDraftTests::test_real_handle_relative_profile_enumeration_binds_root_context_state_and_records | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_image_state_store.py::WorkingContextTests::test_real_handle_relative_profile_enumeration_binds_root_context_state_and_records | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
+tests/backend/test_image_step_history.py::StepsRouteTests::test_chat_reader_between_tool_loops | hermes | exercises the real image submit, status and steps routes
+tests/backend/test_image_step_history.py::StepsRouteTests::test_chat_reader_with_continuously_running_loop | hermes | exercises the real image submit, status and steps routes
 tests/backend/test_image_step_history.py::StepsRouteTests::test_memory_then_persisted_on_publish_with_frames_and_ownership | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_image_step_history.py::StepsRouteTests::test_unpublished_jobs_are_not_persisted | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_image_upscale.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages

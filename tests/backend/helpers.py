@@ -9,11 +9,13 @@ import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
+from weakref import WeakSet
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 _PLUGIN_API_MODULE_NAME = "artist_agent_studio_repository_plugin_api"
 _AGENT_ROOT_ON_PATH: Path | None = None
+_repository_previews = WeakSet()
 
 
 def repository_root() -> Path:
@@ -96,7 +98,15 @@ def load_repository_plugin_api() -> ModuleType:
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
+    _repository_previews.add(module._IMAGE_PREVIEW_HUB)
     return module
+
+
+def close_repository_previews() -> None:
+    for hub in tuple(_repository_previews):
+        thread = hub._thread
+        if thread is not None and thread.is_alive():
+            hub.close()
 
 
 def run_async(awaitable):

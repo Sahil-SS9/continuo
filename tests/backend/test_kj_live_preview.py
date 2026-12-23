@@ -18,6 +18,7 @@ import io
 import json
 import secrets
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -62,8 +63,8 @@ def _event(kind, prompt, **data):
 class _ScriptSocket:
     def __init__(self, messages):
         self.messages = messages
-        self.delivered = asyncio.Event()
-        self.close = asyncio.Event()
+        self.delivered = threading.Event()
+        self.close = threading.Event()
 
     async def __aenter__(self):
         return self
@@ -78,7 +79,8 @@ class _ScriptSocket:
         for message in self.messages:
             yield message
         self.delivered.set()
-        await self.close.wait()
+        while not self.close.is_set():
+            await asyncio.sleep(.005)
 
 
 class EarlyPreviewTests(unittest.IsolatedAsyncioTestCase):
@@ -92,7 +94,7 @@ class EarlyPreviewTests(unittest.IsolatedAsyncioTestCase):
                              **({"clock": clock} if clock else {}))
         self.addAsyncCleanup(hub.stop)
         hub.ensure_started()
-        await asyncio.wait_for(socket.delivered.wait(), 2)
+        self.assertTrue(await asyncio.to_thread(socket.delivered.wait, 2))
         return hub, socket
 
     async def test_cached_render_replays_measured_frames_in_order_for_exact_prompt(self):
@@ -147,12 +149,13 @@ class EarlyPreviewTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_replacing_the_socket_cannot_replay_its_predecessors_buffer(self):
         mod = base._module()
-        closing, closed = asyncio.Event(), asyncio.Event()
+        closing, closed = threading.Event(), threading.Event()
 
         class SlowClose(_ScriptSocket):
             async def __aexit__(self, *exc):
                 closing.set()
-                await closed.wait()
+                while not closed.is_set():
+                    await asyncio.sleep(.005)
 
         old = SlowClose([_event("execution_start", "old-prompt"), kj_init(1)])
         new = _ScriptSocket([_event("execution_start", "new-prompt"), kj_init(2)])
@@ -160,33 +163,34 @@ class EarlyPreviewTests(unittest.IsolatedAsyncioTestCase):
         hub = mod.PreviewHub("ws://first" + query, connect=lambda url: old if "first" in url else new)
         self.addAsyncCleanup(hub.stop)
         hub.ensure_started()
-        previous_reader = hub._task
         try:
-            await asyncio.wait_for(old.delivered.wait(), 2)
+            self.assertTrue(await asyncio.to_thread(old.delivered.wait, 2))
             hub._url = "ws://second" + query
             hub.ensure_started()
-            await asyncio.wait_for(closing.wait(), 2)
-            await asyncio.wait_for(new.delivered.wait(), 2)
+            self.assertTrue(await asyncio.to_thread(closing.wait, 2))
+            self.assertFalse(new.delivered.is_set())  # no second reader while the old socket closes
             hub.watch("old-prompt")
             self.assertIsNone(hub.history("old-prompt"))
         finally:
             closed.set()
-            await asyncio.gather(previous_reader, return_exceptions=True)
+        self.assertTrue(await asyncio.to_thread(new.delivered.wait, 2))
         hub.watch("new-prompt")
         self.assertEqual(hub.history("new-prompt")["sigmas"], [1, .5, 0])
 
     async def test_idle_early_buffer_expires_and_disconnected_buffer_is_discarded(self):
         for disconnect in (False, True):
             with self.subTest(disconnect=disconnect):
-                hub, socket = await self.start([_event("execution_start", "own"), kj_init(2)],
-                                                **({} if disconnect else {"EARLY_SECONDS": .01}))
+                now = [0.0]
+                hub, socket = await self.start([_event("execution_start", "own"), kj_init(2)], clock=lambda: now[0])
                 if disconnect:
                     socket.close.set()
-                for _ in range(100):
-                    if not hub._early:
-                        break
-                    await asyncio.sleep(.01)
-                self.assertFalse(hub._early)  # memory is freed without a later watch or message
+                    for _ in range(100):
+                        if not hub.connected:
+                            break
+                        await asyncio.sleep(.01)
+                    self.assertFalse(hub.connected)
+                else:
+                    now[0] += 60
                 hub.watch("own")
                 self.assertIsNone(hub.history("own"))
 

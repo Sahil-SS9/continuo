@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import atexit
+import threading
+
 
 # --- Live render preview (masterplan 2.2) ------------------------------------
 # One websocket reader for the whole plugin, loaded unregistered like the
@@ -16,12 +19,16 @@ def _load_comfyui_preview_module() -> Any:
 
 _comfyui_preview_module = _load_comfyui_preview_module()
 _IMAGE_PREVIEW_HUB = _comfyui_preview_module.PreviewHub()
+atexit.register(_IMAGE_PREVIEW_HUB.close)
+_IMAGE_PREVIEW_LOCK = threading.Lock()
 # prompt id -> image_producer_job_id, for preview.frame payloads (bounded).
 _IMAGE_PREVIEW_JOBS: dict[str, str] = {}
 
 
 def _image_preview_changed(prompt_id: str, rev: int, state: str) -> None:
-    film_events.preview_frame(prompt_id, rev, state, _IMAGE_PREVIEW_JOBS.get(prompt_id))
+    with _IMAGE_PREVIEW_LOCK:
+        job_id = _IMAGE_PREVIEW_JOBS.get(prompt_id)
+    film_events.preview_frame(prompt_id, rev, state, job_id)
 
 
 _IMAGE_PREVIEW_HUB.on_change = _image_preview_changed
@@ -39,10 +46,11 @@ def _image_preview_watch(job: Mapping[str, Any] | None) -> None:
             hub = _image_preview_hub()
             job_id = (job or {}).get("image_producer_job_id")
             if type(job_id) is str:
-                _IMAGE_PREVIEW_JOBS.pop(prompt_id, None)
-                _IMAGE_PREVIEW_JOBS[prompt_id] = job_id
-                while len(_IMAGE_PREVIEW_JOBS) > 64:
-                    _IMAGE_PREVIEW_JOBS.pop(next(iter(_IMAGE_PREVIEW_JOBS)))
+                with _IMAGE_PREVIEW_LOCK:
+                    _IMAGE_PREVIEW_JOBS.pop(prompt_id, None)
+                    _IMAGE_PREVIEW_JOBS[prompt_id] = job_id
+                    if len(_IMAGE_PREVIEW_JOBS) > 64:
+                        _IMAGE_PREVIEW_JOBS.pop(next(iter(_IMAGE_PREVIEW_JOBS)))
             if getattr(hub, "on_change", None) is None:
                 hub.on_change = _image_preview_changed
             effective = ((job or {}).get("request_snapshot") or {}).get("effective_input") or {}

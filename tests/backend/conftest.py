@@ -30,7 +30,7 @@ import pytest
 # which the in-repository guard sets once for its whole session and every child process.
 REPOSITORY_ROOT_ENV = "FILM_SUITE_TEST_REPOSITORY_ROOT"
 try:
-    from tests.backend.helpers import add_hermes_agent_to_sys_path, repository_root
+    from tests.backend.helpers import add_hermes_agent_to_sys_path, close_repository_previews, repository_root
 except ModuleNotFoundError:  # the guard copied outside this repository (test_leak_guard's planted runs)
     def add_hermes_agent_to_sys_path() -> None:
         return None
@@ -38,6 +38,9 @@ except ModuleNotFoundError:  # the guard copied outside this repository (test_le
     def repository_root():
         from pathlib import Path
         return Path(os.environ[REPOSITORY_ROOT_ENV])
+
+    def close_repository_previews() -> None:
+        pass
 os.environ[REPOSITORY_ROOT_ENV] = str(repository_root())
 
 # Session state, set once before any module snapshot: the Hermes Agent root APPENDED to sys.path
@@ -309,6 +312,12 @@ def _env_delta(before: dict[str, str], after: dict[str, str]) -> list[str]:
         else:
             out.append(f"os.environ changed {key}: {before[key]!r} -> {after[key]!r}")
     return out
+
+
+@pytest.fixture(autouse=True)
+def _stop_repository_preview_readers():
+    yield
+    close_repository_previews()  # a real hub outlives the tool or request loop used by a test
 
 
 @pytest.fixture(scope="module", autouse=True)

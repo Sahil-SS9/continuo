@@ -386,7 +386,8 @@ class PreviewFrameEventTests(unittest.TestCase):
         self.recorder = _record(self, self.api.film_events)
         patch = mock.patch.object(self.api.film_events, "_preview_sent", {})
         patch.start(); self.addCleanup(patch.stop)
-        self.hub = self.api._comfyui_preview_module.PreviewHub()
+        self.hub = self.api._comfyui_preview_module.PreviewHub("ws://unused")
+        self.hub.ensure_started = lambda: None  # this event test feeds frames by hand
         patch = mock.patch.object(self.api, "_IMAGE_PREVIEW_HUB", self.hub)
         patch.start(); self.addCleanup(patch.stop)
 
