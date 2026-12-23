@@ -2,6 +2,7 @@
 import asyncio
 import importlib
 import multiprocessing
+import os
 import threading
 from pathlib import Path
 from unittest import mock
@@ -11,6 +12,14 @@ from tests.backend import test_comfyui_preview as preview
 from tests.backend import test_image_catalog_workflow as workflow
 from tests.backend import test_subscription_image as subscription
 from tests.backend import test_w46_catalog_live_preview as frames
+
+
+@pytest.fixture(autouse=True)
+def answering_engine():
+    workflow.support.Modules.load()
+    endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
+    with mock.patch.object(endpoint, "reachable", return_value=True):
+        yield
 
 
 async def wait_for(read, expected, timeout=4):
@@ -65,8 +74,12 @@ def test_a_booting_engine_is_not_evidence_that_the_picture_was_lost():
         endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
         origin = "http://127.0.0.1:39171"
         history = scene.engine.history
-        seen = []
+        seen, checks = [], []
         stage = "off"
+
+        def health(url):
+            checks.append((stage, url))
+            return url == origin and stage == "ready"
 
         async def engine_history(pid):
             seen.append((stage, endpoint.job_origin()))
@@ -77,7 +90,7 @@ def test_a_booting_engine_is_not_evidence_that_the_picture_was_lost():
             return await history(pid)
 
         with (mock.patch.object(endpoint, "engine_in_use", return_value=origin) as current,
-              mock.patch.object(endpoint, "reachable", side_effect=lambda url: url == origin and stage == "ready"),
+              mock.patch.object(endpoint, "reachable", side_effect=health),
               mock.patch.object(api, "_IMAGE_FOLLOW_SECONDS", 0.05),
               mock.patch.object(api, "_RECONCILE_RETRY_SECONDS", 0.02),
               mock.patch.object(scene.engine, "history", engine_history)):
@@ -85,14 +98,15 @@ def test_a_booting_engine_is_not_evidence_that_the_picture_was_lost():
                 job = (await submit(scene))["image_producer_job_id"]
                 jobs = scene.root.scratch_operations().producer_jobs()
                 current.return_value = "http://127.0.0.1:39172"
-                await wait_for(lambda: ("off", origin) in seen, True)
+                await wait_for(lambda: ("off", origin) in checks, True)
                 assert jobs.get_job(job)["state"] == "queued"
                 stage = "booting"
-                await wait_for(lambda: seen.count(("booting", origin)) >= 4, True)
+                await wait_for(lambda: checks.count(("booting", origin)) >= 2, True)
                 assert jobs.get_job(job)["state"] == "queued"
                 stage = "ready"
                 await wait_for(lambda: jobs.get_job(job)["state"], "published")
-                assert {url for _, url in seen} == {origin}
+                assert {url for _, url in seen + checks} == {origin}
+                assert {phase for phase, _ in seen} == {"ready"}
                 assert len(scene.engine.submits) == 1
             finally:
                 api._vq_stop()
@@ -272,6 +286,7 @@ def image_racer(home, channel, at_fetch, barrier):
     api = workflow.support.Modules.load()
     composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
     client = importlib.import_module("film_suite_generation.comfyui_client")
+    endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
     jobs_type = importlib.import_module("film_suite_generation.image_job_store").ImageProducerJobStore
     engine = workflow.support.FakeEngine()
     published = []
@@ -297,6 +312,7 @@ def image_racer(home, channel, at_fetch, barrier):
           mock.patch.object(api, "_active_hermes_home", return_value=home),
           mock.patch.object(api, "_IMAGE_FOLLOW_SECONDS", 0.05),
           mock.patch.object(client, "ComfyUIClient", Client),
+          mock.patch.object(endpoint, "reachable", return_value=True),
           mock.patch.object(jobs_type, "record_published", record_once)):
         handoff = api._image_film_root().scratch_operations()
         jobs = handoff.producer_jobs()
@@ -446,3 +462,161 @@ def test_old_running_rows_do_not_starve_the_next_picture():
                 api._vq_stop()
 
     asyncio.run(workflow.with_scene(run))
+
+
+def test_follower_keeps_the_profile_but_not_the_agent_call():
+    from hermes_constants import get_hermes_home, reset_hermes_home_override, set_hermes_home_override
+
+    async def run(scene):
+        api = scene.api
+        api._vq_stop()
+        profile = api._active_hermes_home()
+        jobs = scene.root.scratch_operations().producer_jobs()
+        agent = api._image_film_caller_scope_module
+        real_round = api._image_follow_round
+        observed = []
+
+        async def watch(*args, **kwargs):
+            observed.append((Path(get_hermes_home()), api._film_caller(), agent._AGENT_CALL.get()))
+            return await real_round(*args, **kwargs)
+
+        scene.patches[0].stop()
+        scene.patches[1].stop()
+        with (mock.patch.dict(os.environ, {"HERMES_HOME": str(Path(scene.tmp.name) / "default")}),
+              mock.patch.object(api, "_IMAGE_FOLLOW_SECONDS", 0.05),
+              mock.patch.object(api, "_image_follow_round", watch)):
+            override = set_hermes_home_override(profile)
+            caller = api._FILM_CALLER.set("hermes")
+            try:
+                with agent.trusted_agent_call():
+                    job = (await submit(scene))["image_producer_job_id"]
+            finally:
+                api._FILM_CALLER.reset(caller)
+                reset_hermes_home_override(override)
+            try:
+                await wait_for(lambda: jobs.get_job(job)["state"], "published")
+                assert observed and set(observed) == {(profile, "artist", None)}
+            finally:
+                api._vq_stop()
+
+    asyncio.run(workflow.with_scene(run))
+
+
+def simulated_hour(size, scopes_count, *, recover_after=None, unreadable=False, current_engine=True, reset_at=None):
+    """The real follower clock, reconciliation and status, over counting stand-ins."""
+    import contextvars
+    from collections import Counter
+    from types import SimpleNamespace
+
+    api = workflow.support.Modules.load()
+    endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
+    coord_type = importlib.import_module("film_suite_generation.image_coordinator").ImageProducerCoordinator
+    counts = Counter()
+    now = 0
+    home = Path("profile")
+    origin = "http://127.0.0.1:39171"
+    current = origin if current_engine else "http://127.0.0.1:39172"
+    ledger = {}
+    for i in range(size):
+        owner = f"film_owner:prj_{i % scopes_count:032x}"
+        job = f"imgjob_{i:032x}"
+        ledger[job] = {"image_producer_job_id": job, "state": "running", "owner_scope": owner,
+                       "provider": {"prompt_id": job, "provider_id": "local", "target_id": "local", "client_request_id": job},
+                       "request_snapshot_sha256": "a", "capability_manifest_sha256": "b", "api_graph_sha256": "c"}
+
+    class SimClock:
+        def wait(self, seconds):
+            nonlocal now
+            now += seconds
+            if now == reset_at:
+                state.wake.add(next(iter(ledger.values()))["owner_scope"])
+            return now > 3600
+
+        def is_set(self):
+            return False
+
+    stop = SimClock()
+
+    def read(key, answer):
+        counts["ledger"] += 1
+        return answer
+
+    def list_scopes(*, detail=False):
+        counts["ledger"] += 1
+        if unreadable:
+            raise OSError("Ledger unavailable")
+        if detail:
+            return [(row["owner_scope"], job, row["state"]) for job, row in ledger.items()]
+        return sorted({row["owner_scope"] for row in ledger.values()})
+
+    def select(scope, _jobs, _states, excluded, *, unfinished=False, after=None):
+        return read(scope, [r for key, r in ledger.items() if unfinished and r["owner_scope"] == scope and key not in excluded])
+
+    def online(address):
+        assert address == origin
+        counts["health"] += 1
+        return recover_after is not None and now >= recover_after
+
+    async def poll(*args, **kwargs):
+        counts["prompt"] += 1
+        if recover_after is not None and now >= recover_after:
+            counts.setdefault("first_answer", now)
+            return {"kind": "running"}
+        return {"kind": "transport_error"}
+
+    jobs = SimpleNamespace(accept=lambda: None, get_job=lambda job: read(job, ledger[job]),
+                           engine_of=lambda job: read(job, origin), status_operation=read)
+    store = SimpleNamespace(require_owned=lambda ctx: None)
+    provider = SimpleNamespace(submit=poll, recover_submit=poll, poll=poll, cancel=poll)
+    coord = coord_type(jobs, provider)
+    # The operation validates the owned prompt; this stand-in counts that same read.
+    jobs.status_operation = lambda job, prompt: read(job, None)
+    handoff = SimpleNamespace(producer_coordinator=lambda: coord)
+    state = SimpleNamespace(lock=threading.Lock(), stop=stop, thread=None, beat=0, wake=set(), home=home)
+    loop = asyncio.new_event_loop()
+    try:
+        with (mock.patch.object(api, "_IMAGE_FOLLOW", state),
+              mock.patch.object(api, "_active_hermes_home", return_value=home),
+              mock.patch.object(api, "_image_follow_scopes", list_scopes),
+              mock.patch.object(api, "_image_follow_services", return_value=(handoff, jobs, store)),
+              mock.patch.object(api, "_oldest_owned_collect_rows", select),
+              mock.patch.object(api, "_ready_collect_clock", side_effect=lambda: now),
+              mock.patch.object(api, "time", SimpleNamespace(monotonic=lambda: now)),
+              mock.patch.object(api, "_RECONCILE_LAST_TRY", {}),
+              mock.patch.object(api, "_READY_COLLECT_LAST_TRY", {}),
+              mock.patch.object(api, "_vq_loop_run", loop.run_until_complete),
+              mock.patch.object(api, "_announce_image_jobs"),
+              mock.patch.object(endpoint, "reachable", online),
+              mock.patch.object(endpoint, "current_origin_hint", return_value=current)):
+            contextvars.Context().run(api._image_follow_loop, stop, home)
+    finally:
+        loop.run_until_complete(loop.shutdown_default_executor())
+        loop.close()
+    return counts
+
+
+@pytest.mark.parametrize("size,scopes_count", [(1, 1), (50, 5)])
+def test_follower_backoff_counts_for_one_simulated_hour(size, scopes_count):
+    counts = simulated_hour(size, scopes_count)
+    print(f"{size} jobs in {scopes_count} scopes: {dict(counts)}")
+    assert counts["prompt"] == 0
+    assert 0 < counts["health"] <= 57 + 12 * scopes_count
+    assert counts["ledger"] < 600 * scopes_count
+
+
+@pytest.mark.parametrize("current_engine,latest", [(True, 1768), (False, 3600)])
+def test_follower_recovers_at_the_bound_engine(current_engine, latest):
+    counts = simulated_hour(1, 1, recover_after=1697, current_engine=current_engine)
+    assert 1697 <= counts["first_answer"] <= latest
+    assert counts["prompt"] == (3600 - counts["first_answer"]) // 8 + 1
+
+
+def test_new_submit_restarts_the_scope_cadence():
+    counts = simulated_hour(1, 1, recover_after=1697, current_engine=False, reset_at=1704)
+    assert counts["first_answer"] == 1704
+
+
+def test_follower_backs_off_an_unreadable_ledger():
+    counts = simulated_hour(0, 1, unreadable=True)
+    assert 0 < counts["ledger"] <= 12
+    assert counts["prompt"] == counts["health"] == 0

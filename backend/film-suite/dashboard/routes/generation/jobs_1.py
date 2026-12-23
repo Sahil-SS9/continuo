@@ -401,7 +401,8 @@ def _oldest_owned_collect_rows(owner_scope: str, jobs: Any, states: Any,
 
 async def _collect_owned_ready_image_jobs(owner_scope: str, rows: list[dict[str, Any]] | None = None,
                                           services: tuple[Any, Any, Any] | None = None, *,
-                                          observed: dict[str, Any] | None = None) -> list[str]:
+                                          observed: dict[str, Any] | None = None,
+                                           blocked: set[str] | frozenset[str] = frozenset()) -> list[str]:
     handoff, jobs, states = services or await asyncio.to_thread(_image_scope_services, owner_scope)
     now = _ready_collect_clock()
     due: list[str] = []
@@ -414,7 +415,7 @@ async def _collect_owned_ready_image_jobs(owner_scope: str, rows: list[dict[str,
     excluded = set(job_id for job_id, last in retry_snapshot
                    if now - last < _READY_COLLECT_RETRY_SECONDS)
     # Read oldest pending jobs for this owner, independently of the displayed recent rows.
-    candidates = await asyncio.to_thread(_oldest_owned_collect_rows, owner_scope, jobs, states, excluded)  # off the loop
+    candidates = await asyncio.to_thread(_oldest_owned_collect_rows, owner_scope, jobs, states, excluded | blocked)
     if not candidates:
         return []  # nothing to bring home: the list never reaches the provider coordinator (as before s26)
     # Owner w45: the services only now. s26 had moved this ahead of the selection, so every Jobs list reached the

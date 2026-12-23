@@ -232,7 +232,10 @@ class ImageProducerCoordinator:
             if job["state"] == "ready" and job["image_producer_job_id"] in self._descriptors:
                 return self._public(job)
             prompt_id = job["provider"]["prompt_id"]
+            following = comfy_endpoint.IMAGE_FOLLOWING.get()
             if prompt_id is None:
+                if following:
+                    following[1][image_producer_job_id] = None
                 return self._public(job)
             # This operation is derived from the store, so a caller cannot
             # substitute a prompt belonging to another local job.
@@ -247,11 +250,10 @@ class ImageProducerCoordinator:
                 "api_graph_sha256": job["api_graph_sha256"],
             }
             engine = await self._ledger(self.store.engine_of, job["image_producer_job_id"])  # the engine that took it
-            following = comfy_endpoint.IMAGE_FOLLOWING.get()
             local = not str(expected_identity["target_id"]).startswith("gpt-image-2-")
             try:
                 with comfy_endpoint.job_engine(engine) as origin:
-                    if following and local and origin is None:
+                    if following and local and not await comfy_endpoint.image_follow_online(origin, image_producer_job_id):
                         return self._public(job)
                     outcome = await self.adapter.poll(
                         prompt_id,
@@ -260,8 +262,8 @@ class ImageProducerCoordinator:
             except Exception:
                 outcome = None
             kind = _outcome_kind(outcome)
-            if kind == "missing":
-                # Every adapter reads history first, then the queue: a prompt that finishes between
+            if kind == "missing" and (local or not following):
+                # Every local adapter reads history first, then the queue: a prompt that finishes between
                 # the two reads is in neither answer. Ask once more before calling it lost (demo
                 # finding: one picture of a batch ended job_lost although ComfyUI had finished it).
                 try:
@@ -273,10 +275,11 @@ class ImageProducerCoordinator:
                 except Exception:
                     outcome = None
                 kind = _outcome_kind(outcome)
-            if (following and kind in {"missing", "malformed"}
-                    and (not local or not await asyncio.to_thread(comfy_endpoint.reachable, origin))):
+            if following and not local and kind in {"missing", "malformed"}:
                 outcome = None  # absence needs an answer from the engine that owns the prompt
             if kind == "transport_error" or outcome is None:
+                if following:
+                    following[1].setdefault(image_producer_job_id, None)
                 return self._public(await self._ledger(self.store.get_job, job["image_producer_job_id"]))
             if kind == "queued":
                 return self._public(await self._ledger(self._transition_if_needed, job, "queued"))

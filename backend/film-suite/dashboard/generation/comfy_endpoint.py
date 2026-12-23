@@ -30,6 +30,7 @@ Standalone (stdlib only, no package-relative imports): modules that are loaded b
 """
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import contextvars
 import http.client
@@ -69,7 +70,17 @@ if not hasattr(_STATE, "lock"):
     _STATE.missed_at = None  # monotonic time of the last probe in which nothing answered
     _STATE.candidates = LOCAL_CANDIDATES
     _STATE.blocked = frozenset()  # origins never asked (the test session blocks the artist's 8188 and 8000)
-IMAGE_FOLLOWING = _STATE.__dict__.setdefault("image_following", contextvars.ContextVar("image_following", default=False))
+IMAGE_FOLLOWING = _STATE.__dict__.setdefault("image_following", contextvars.ContextVar("image_following", default=None))
+
+async def image_follow_online(origin, job_id) -> bool:
+    probes, misses = IMAGE_FOLLOWING.get()
+    if origin and origin not in probes:
+        probes[origin] = asyncio.create_task(asyncio.to_thread(reachable, origin))
+    if origin and await asyncio.shield(probes[origin]):
+        return True
+    misses[job_id] = origin
+    return False
+
 if not hasattr(_STATE, "systems"):
     _STATE.systems = {}  # origin -> (monotonic time read, system.os or None, seconds kept, time the read began): engine_system
 if not hasattr(_STATE, "systems_lock"):
@@ -536,10 +547,14 @@ def _ask_engine(method: str, url: str, body: object, timeout: float) -> tuple[in
         return status, None
 
 
+def current_origin_hint() -> str:
+    """The configured or last selected address, without asking any engine."""
+    return configured_origin() or _STATE.found or tuple(_STATE.candidates)[0]
+
+
 def current_label() -> str:
     """``host:port`` in use WITHOUT asking any engine (registration at import time must not reach the network)."""
-    configured = configured_origin()
-    return label_of(configured or _STATE.found or tuple(_STATE.candidates)[0])
+    return label_of(current_origin_hint())
 
 
 def label_of(origin: str) -> str:

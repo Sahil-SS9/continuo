@@ -11,7 +11,8 @@ import sqlite3
 from pathlib import Path
 
 
-def picture_scopes(folder: Path) -> list[str]:
+def picture_scopes(folder: Path, *, detail: bool = False) -> list:
+    """Find owners with unfinished pictures at startup or while following, without creating a ledger."""
     ledger = folder / "image-producer-jobs.sqlite3"
     if not ledger.is_file():
         return []
@@ -26,6 +27,8 @@ def picture_scopes(folder: Path) -> list[str]:
                      "LEFT JOIN owners.image_context_owners o ON o.context_id = "
                      "json_extract(j.request_snapshot_json, '$.context_basis.context_id') ")
         query += "WHERE j.state IN ('queued', 'running', 'ready', 'ingested')"
+        if detail:
+            return list(connection.execute(query.replace(" FROM ", ", j.image_producer_job_id, j.state FROM ", 1)))
         return [row[0] for row in connection.execute(query + (" ORDER BY 1" if owned else " LIMIT 1"))]
     finally:
         connection.close()

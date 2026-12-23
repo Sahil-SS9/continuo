@@ -42,7 +42,8 @@ def _announce_image_jobs(changes: Any, owner_scope: Any = None) -> None:
         # already published (projects/timeline_place_jobs_1.py; never raises).
         _timeline_place_jobs_after_image(changes, owner_scope)
         if any(after in _IMAGE_FOLLOW_STATES for _id, _before, after in changes or ()):
-            _image_follow_start()
+            newly_sent = any(before is None and after in _IMAGE_FOLLOW_STATES for _id, before, after in changes)
+            _image_follow_start(scope=owner_scope if newly_sent else None)
     except Exception:  # noqa: BLE001 - an event never fails a route
         pass
 

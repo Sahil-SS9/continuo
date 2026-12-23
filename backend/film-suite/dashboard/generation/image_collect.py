@@ -215,7 +215,7 @@ class ImageResultCollector:
                             not job["provider"]["target_id"].startswith("gpt-image-2-"))
             try:
                 with comfy_endpoint.job_engine(engine) as origin:
-                    if guard_engine and origin is None:
+                    if guard_engine and not await comfy_endpoint.image_follow_online(origin, image_producer_job_id):
                         raise ImageCollectError("collect-engine-unknown")
                     data = await self.fetch(reference)
             except Exception as exc:  # noqa: BLE001 - transport is not ledger authority
