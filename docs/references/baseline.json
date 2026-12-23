@@ -51,7 +51,7 @@
     "agent_route_tools": {
       "repository_path": "backend/film-suite/agent_tools.py",
       "live_path_relative_to_hermes_home": "plugins/film-suite/agent_tools.py",
-      "sha256": "b81f6629826d83c79ba02bd334e2ffb414f05681e59125d96e12e7465b8bfd06"
+      "sha256": "4aa12b00952fae4377a68b6317802dc1371e823a14dcae1b8455c9c969334ee0"
     },
     "film_events": {
       "repository_path": "backend/film-suite/dashboard/film_events.py",
@@ -66,17 +66,17 @@
     "skill_continuo": {
       "repository_path": "backend/film-suite/skills/continuo/SKILL.md",
       "live_path_relative_to_hermes_home": "plugins/film-suite/skills/continuo/SKILL.md",
-      "sha256": "cf563f8c974f55c476b2666931e41c444ec96f6f7f5a6378b647ce55ec54594d"
+      "sha256": "a0e9e52075ad5748f829206506f9032c46904d3dba1e8b4780f19b0013d9512e"
     },
     "skill_image_prompts": {
       "repository_path": "backend/film-suite/skills/image-prompts/SKILL.md",
       "live_path_relative_to_hermes_home": "plugins/film-suite/skills/image-prompts/SKILL.md",
-      "sha256": "b8ab0f3d785847ef11eee8d457fdf7df5e3f90271911dd58273fa77eb8c9e068"
+      "sha256": "68aca5851f4b245bb101cc71a1aa2788b83a72d0ebd0186f43829df6de6f0ce3"
     },
     "skill_video_prompts": {
       "repository_path": "backend/film-suite/skills/video-prompts/SKILL.md",
       "live_path_relative_to_hermes_home": "plugins/film-suite/skills/video-prompts/SKILL.md",
-      "sha256": "e06c82144d52c3287da34344aa5b27e73ccd26647f6757abc75c1893db699084"
+      "sha256": "8f25e86e28a655ee0a4d4c529cbc67eaa2a2ef43da71f38add541c04a16c4b15"
     },
     "skill_image_prompts__ref_ref_anima": {
       "repository_path": "backend/film-suite/skills/image-prompts/references/ref-anima.md",
@@ -156,17 +156,17 @@
     "skill_video_prompts__ref_ref_h3_video_keyframes": {
       "repository_path": "backend/film-suite/skills/video-prompts/references/ref-h3-video-keyframes.md",
       "live_path_relative_to_hermes_home": "plugins/film-suite/skills/video-prompts/references/ref-h3-video-keyframes.md",
-      "sha256": "0af975c33c051578113fffa1028ff0a969963faec42b8cff87de1c867681999e"
+      "sha256": "63fdd9bcb9f0d15b1368a853215d1d688f5d4514c81097e0f9220e07abfdf7e6"
     },
     "skill_video_prompts__ref_ref_h3_video_references": {
       "repository_path": "backend/film-suite/skills/video-prompts/references/ref-h3-video-references.md",
       "live_path_relative_to_hermes_home": "plugins/film-suite/skills/video-prompts/references/ref-h3-video-references.md",
-      "sha256": "7693c8a66777692d1616d3bf00938cb74a98cf1f642b404d1497e57628a92ef6"
+      "sha256": "62457f55bfd41275f65e28512973ead2b57679f85fad0ef358c869cc183ecdcd"
     },
     "skill_video_prompts__ref_ref_h3_video": {
       "repository_path": "backend/film-suite/skills/video-prompts/references/ref-h3-video.md",
       "live_path_relative_to_hermes_home": "plugins/film-suite/skills/video-prompts/references/ref-h3-video.md",
-      "sha256": "7de13e297e9d86ad914f34a44646cb4db2ea5f7b7062c5706b26b4fbf32924e9"
+      "sha256": "f6d1bfe536c70c3894f1cb5b4ae223a2984033fbb38d5d42e1920729ad06113b"
     },
     "skill_voice_prompts": {
       "repository_path": "backend/film-suite/skills/voice-prompts/SKILL.md",
@@ -187,6 +187,11 @@
       "repository_path": "backend/film-suite/dashboard/lazy_module.py",
       "live_path_relative_to_hermes_home": "plugins/film-suite/dashboard/lazy_module.py",
       "sha256": "42933de4f30fb8d6f6af0ae22a760e348ac64062bd4592285649defd6633a131"
+    },
+    "skill_continuo__ref_camera_craft": {
+      "repository_path": "backend/film-suite/skills/continuo/references/camera-craft.md",
+      "live_path_relative_to_hermes_home": "plugins/film-suite/skills/continuo/references/camera-craft.md",
+      "sha256": "1d5e172f69d87cab36c29c0a7eba7c142de6f04b168f25ef6862f96847ff4afd"
     }
   },
   "workflows": {
