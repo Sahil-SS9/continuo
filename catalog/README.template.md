@@ -85,16 +85,16 @@ you changed the scene or the cut since then, the edit is refused and nothing is 
 ## Changes in 1.2.13
 
 - **Finished pictures arrive without an open page.** Continuo now fetches a finished picture into the project with no
-  Continuo page open, and after a restart of Hermes. Before, the file waited in ComfyUI's temp folder until a page was
-  open, and ComfyUI empties that folder at its next start. If Hermes was restarted or could not reach ComfyUI in between,
-  the picture arrives without its step history.
+  Continuo page open, and after a restart of Hermes. Before, the file waited in ComfyUI's temp folder until a page or a
+  Hermes tool asked for it, and ComfyUI empties that folder at its next start. If Hermes was restarted or could not reach
+  ComfyUI in between, the picture can arrive without its step history.
 - **Model files of Krea 2.** The lists no longer offer 16 audio and video files that Continuo knows. A file it does not
   know stays, so your own fine-tunes do. A saved recipe that names one of the 16 shows it as missing.
 - **MiniMax H3 Image on an older ComfyUI.** The message now names the ComfyUI version the model needs beside the missing
   node.
 - **Picture settings through Hermes.** When a value is refused, Hermes gets the values or the range the model takes.
-- **Going back to 1.2.11 or earlier.** The Image page there sets a picture made with split steps or with a noise curve of
-  its own aside. The other pictures stay, and this version shows them all again.
+- **Going back to 1.2.11.** Its Image page sets a picture made with split steps or with a noise curve of its own aside.
+  The other pictures stay, and this version shows them all again.
 
 After updating, restart Hermes and the desktop app together so both use the same version of Continuo.
 
