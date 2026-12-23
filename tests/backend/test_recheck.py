@@ -182,10 +182,19 @@ process.exitCode = Number(!ok)
     evidence = tmp_path / "red"
 
     def cli(*args):
-        # The limit is only for a call that hangs: one call starts dozens of processes, slow on hosted Windows machines.
-        return subprocess.run([sys.executable, str(REPO / "scripts/recheck.py"), *map(str, args)],
-                              cwd=repo, capture_output=True, text=True, timeout=120,
-                              env={**os.environ, "RECHECK_BASH": BASH, "NODE_EXE": shutil.which("node")})
+        # A call takes a few seconds. On hosted Windows machines the first one has stalled for an unknown reason, so
+        # after 20 s the script writes where it waits, and a call that passes 30 s fails with that and the gate's files.
+        traced = ("import faulthandler, runpy, sys; faulthandler.dump_traceback_later(20); sys.argv = sys.argv[1:]; "
+                  "runpy.run_path(sys.argv[0], run_name='__main__')")
+        try:
+            return subprocess.run([sys.executable, "-c", traced, str(REPO / "scripts/recheck.py"), *map(str, args)],
+                                  cwd=repo, capture_output=True, text=True, timeout=30,
+                                  env={**os.environ, "RECHECK_BASH": BASH, "NODE_EXE": shutil.which("node")})
+        except subprocess.TimeoutExpired as stalled:
+            names = ("launcher.log", "build-check.log", "plan.tsv", "results.txt")
+            files = [f"{path.relative_to(tmp_path)}:\n{path.read_text(encoding='utf-8', errors='replace')}"
+                     for path in sorted(tmp_path.rglob("*")) if path.name in names]
+            pytest.fail("\n".join([f"{args[0]} still ran after 30 s", str(stalled.stderr), *files]), pytrace=False)
 
     result = cli("record", "--target", base, "--out", evidence, "--scratch", tmp_path, "--ui-gate")
     assert result.returncode == 1, result.stdout + result.stderr
