@@ -122,8 +122,9 @@ async def image_workflow_health(request: ImageWorkflowHealthRequest) -> Any:
             return {**health, "target_id": request.target_id}
         return {**health, "availability": "runnable" if health.get("ready") else "unavailable", "target_id": request.target_id}
     except ValueError as exc:
-        # w45-s1 item 3: the same named refusal as submit (control id, accepted values), never the fixed sentence.
-        return _workflow_refusal(exc)
+        # The same named refusal as submit; a candidate is compiled, not sent to the engine.
+        return _workflow_refusal(exc, request, lambda values: _image_workflow_run_module().compile_request(
+            workflow.compiler(request.target_id), {**compiled, "controls": values}, sampling) is not None)
     except Exception:
         engine = _comfy_endpoint_module.engine_state()  # w39-p2-tester item 2: say why, with the address
         return {"state": "unreachable", "inference_tested": False, "target_id": request.target_id, "engine": engine,
@@ -148,7 +149,40 @@ def _canonical_image_controls(target_id: str, controls: Any) -> Any:
     return shared.canonical_controls(controls, entry[1]["descriptor"]["controls"])
 
 
-def _workflow_refusal(exc: BaseException) -> JSONResponse:
+def _workflow_control_correction(request: Any, control: str, accepted: Any, check: Any) -> dict:
+    if _film_caller() != "hermes" or control not in ("sampler", "scheduler", "steps", "cfg", "size", "megapixels", "denoise", "aspect_ratio") or accepted is None:
+        return {}
+    facts = {"valid": accepted}
+    given = request.controls.get(control)
+    if isinstance(accepted, list) and isinstance(given, str) and len(given) <= 64:
+        key = re.sub(r"[ _-]+", "_", given.strip().casefold())
+        matches = [v for v in accepted if re.sub(r"[ _-]+", "_", v.casefold()) == key]
+        if len(matches) != 1:
+            return facts
+        value = matches[0]
+    elif isinstance(accepted, dict):
+        value = given
+        if isinstance(given, str) and len(given) <= 32 and re.fullmatch(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?", given):
+            value = json.loads(given)
+        if accepted.get("kind") == "integer" and type(value) is float and value.is_integer():
+            value = int(value)
+        if type(value) not in (int, float):
+            return facts
+    else:
+        return facts
+    controls = {**request.controls, control: value}
+    try:
+        if (type(given) is type(value) and given == value) or not check(_canonical_image_controls(request.target_id, controls)):
+            return facts
+    except (ValueError, KeyError, TypeError, ArithmeticError):
+        return facts
+    name = "continuo_image_workflow_submit" if isinstance(request, ImageWorkflowSubmitRequest) else "continuo_image_workflow_health"
+    args = request.model_dump(mode="json", by_alias=True, exclude_unset=True)
+    return {**facts, "change": {"control": control, "from": given, "to": value},
+            "next": {"name": name, "arguments": {**args, "controls": controls}}}
+
+
+def _workflow_refusal(exc: BaseException, request: Any = None, check: Any = None) -> JSONResponse:
     """w31-fix4 item 3 (IMG-223): 422 naming the adapter's own reason and the request field it is about.
     w45-s1 item 3 (IMG-254): a refused control also names its id and what it takes (``accepted``).
     w45-s19 item 2: the reason is one clean line (studio_core/refusal_text.one_line): CR, ESC, DEL and every other
@@ -164,7 +198,8 @@ def _workflow_refusal(exc: BaseException) -> JSONResponse:
     return JSONResponse(status_code=422, content={"error": {"code": "invalid_image_request", "message": f"Refused: {reason}",
                                                             "reason": reason, **({"problem_field": field} if field else {}),
                                                             **({"control": control} if control and control != "controls" else {}),
-                                                            **({"accepted": accepted} if accepted is not None else {})}})
+                                                            **({"accepted": accepted} if accepted is not None else {}),
+                                                            **(_workflow_control_correction(request, control, accepted, check) if check else {})}})
 
 @project_router.post("/projects/image-producer/workflow-submit")
 async def image_workflow_submit(request: ImageWorkflowSubmitRequest) -> Any:
@@ -177,6 +212,7 @@ async def image_workflow_submit(request: ImageWorkflowSubmitRequest) -> Any:
     if (catalog_entry := workflow.entries().get(request.target_id)) is None:
         return _edit_error(422, "target_unavailable", _unregistered_target(request.target_id))  # w45-s4 item 6
     before_send = _image_preview_prepare(not catalog_entry[0].get("provider_group"))
+    raw_controls = request.controls
     request.controls = _canonical_image_controls(request.target_id, request.controls)  # w45-s1 item 3 (IMG-254)
     raw_sampling = request.sampling_fields()
     try:
@@ -237,7 +273,14 @@ async def image_workflow_submit(request: ImageWorkflowSubmitRequest) -> Any:
             intent["controls"] = _image_workflow_run_module().capped_controls(
                 request.target_id, request.controls,
                 lambda mp: adapter_size({"target_id": request.target_id, "controls": {**request.controls, "megapixels": mp}}, []))
-        snapshot = workflow.build_snapshot(intent, refs, basis, policy)
+        try:
+            snapshot = workflow.build_snapshot(intent, refs, basis, policy)
+        except ValueError as exc:
+            def check(controls):
+                limit = (_image_workflow_run_module().size_limit(request.target_id) or {}).get("max_side_px")
+                dimensions = workflow.build_snapshot({**intent, "controls": controls}, refs, basis, policy)["artist_input"]
+                return not previous and (not limit or max(dimensions["width"], dimensions["height"]) <= limit)
+            return _workflow_refusal(exc, request.model_copy(update={"controls": raw_controls}), check)
         if previous and snapshot != previous["request_snapshot"]:
             return _edit_error(409, "idempotency_conflict", "This operation already has another request")
         if not previous:
