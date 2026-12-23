@@ -1,6 +1,6 @@
 {
   "schema": "studio.source-baseline/1",
-  "captured_at": "2026-12-22",
+  "captured_at": "2026-12-23",
   "installed_plugin_id": "film-suite",
   "sources": {
     "desktop": {
@@ -51,7 +51,7 @@
     "agent_route_tools": {
       "repository_path": "backend/film-suite/agent_tools.py",
       "live_path_relative_to_hermes_home": "plugins/film-suite/agent_tools.py",
-      "sha256": "aee7a95a03dcc63cd37f957c415bde9150d4977e9955132065dcf8a123d4fa67"
+      "sha256": "961e09c31d4c5153a01f6d91a1b1393857657a37277490a32c1a6d19e025910b"
     },
     "film_events": {
       "repository_path": "backend/film-suite/dashboard/film_events.py",
@@ -577,7 +577,7 @@
         "comfy_failure.py": "a481e9118a1e72cf21df332fe809403462f444a4aa78e242552ce93a6bf871ba",
         "comfy_root.py": "9dc7dbae64023fe35443ea9e6d7ab056db036a9e053db750a9ba5489a83282a1",
         "comfyui_client.py": "04bd1b12891b7ec81388a671830515ebda523b7f474236b8ac7a643055f1632a",
-        "comfyui_preview.py": "6f2271c4f183be34232134f6161042101c97e7eba7bdaef65d4aa8b4c4883f0b",
+        "comfyui_preview.py": "e17336363331eb847450ae95e348ffc68a196fb0d782c63c427ca22771779098",
         "comfyui_provider.py": "d03ba4540d0c2e46700bdb412cb827379a2c7452770652cebdad074b58b5fa69",
         "contract.py": "a71fbc7e12d5e38f936e3e7f997ac05f68854da31cf10bfc7d6f4c47e499f810",
         "controls_artist.v1.json": "75eaf61ae832de8f5dcb12e78e37a367884a43002348a31ca4ac7e635c1be020",
@@ -797,7 +797,7 @@
         "image/mask_1.py": "a2503f7742a147af2d0f9e6a5f49939c7e730281f30c06a42765509b976ec735",
         "image/model_files_1.py": "ae898570d168aab2a29a05e570acb73505d8580a1c30c442b0249079a5914700",
         "image/preview_1.py": "4f3cc124b1390541798ba710163cd3e781eb90cf337aac2c1ca79ef746047a22",
-        "image/preview_bootstrap_1.py": "c54fd11e265c3cf44e18bd339b9293b87e81830720ade41fb3d26e2e119b6435",
+        "image/preview_bootstrap_1.py": "529e975a80097f014add0868123b4fa3b4092184613147ab8c730a37147235f7",
         "image/producer_1.py": "6a7032f543e2d8000e11812145452b47060662c2ffe083769869537a57a13395",
         "image/producer_models_1.py": "bff255a3d9316066136aab037e837fcdb16bd5ce47cfa8073066449d9ef13d61",
         "image/source_catalog_1.py": "250e1c82bf4a8c663bff5aec01b76aba722c31ccb96b4f093fe5e8b753fdeca6",
