@@ -82,27 +82,18 @@ Hermes uses the same project and the same job list as you. When it rewrites a sc
 shows the change with before and after, and Undo takes it back. Each edit from Hermes names the revision it read. If
 you changed the scene or the cut since then, the edit is refused and nothing is saved.
 
-## Changes in 1.2.11
+## Changes in 1.2.12
 
-- **Long takes (#60).** Continuo follows a local video take with no window open, also after a restart of Hermes, and saves
-  it when it is finished, as long as ComfyUI still has the result.
-- **Jobs stay with their ComfyUI (#55).** A job started in this version is checked, fetched and stopped at the ComfyUI it was
-  sent to, even if you change the address meanwhile. If you cancel a video or image job after such a change and its
-  ComfyUI is away, Continuo keeps trying to stop it there for up to 24 hours. An older ComfyUI may finish a job that is
-  already running.
-- **Opening a project (#62).** Previews of pictures and clips are kept on disk and used again while the file is unchanged.
-- **Start of Hermes (#85).** Continuo now registers its tools with Hermes before it loads the rest. On a slow computer its
-  start could take longer than the ten seconds Hermes allows, for example right after an update of Hermes, and Hermes
-  then had no Continuo tools.
-- **Stop for music and voice.** A waiting or running take has **Stop** in its row and in Jobs, and Hermes can stop it too.
-  Other work in ComfyUI is left alone. When ComfyUI does not confirm the stop, Continuo says so.
-- **Cut.** Right-click a song and choose **Replace sound file…** to change this one use of it; position, trim, level and
-  fades stay. **Use in Cut** leaves songs elsewhere in the cut alone.
-- **Controls per model.** Video and Image show the controls the chosen model uses. **Avoid** works in Qwen Image Edit.
-- **Model downloads (#49).** A download never replaces a file you have. A double click on **Download** no longer stops it.
-- **Image (#44).** Image shows when it sets a saved picture job aside; the tooltip gives the reason.
-- **Scene and Remove** can use a supported graphics card when ComfyUI is not running.
-- **Deliver.** When an export with a speed ramp fails for want of an encoder, the message names the missing encoder.
+- **Steps and noise curve of a picture, through Hermes.** Ask Hermes to split the steps between samplers, for example "the
+  first three steps with er_sde and the last three with LCM", or to make a picture again with the noise curve it had.
+  Most local models take both, FLUX.2 Klein takes the split only, Ideogram 4 and GPT Image take neither. Run with real
+  pictures: Krea 2 Turbo, FLUX.2 Klein and Anima. The Image page does not show a split yet.
+- **Pictures from a Hermes chat keep their steps.** The step history and the measured noise curve are saved with no
+  Continuo page open. In 1.2.11 they were lost.
+- **Step numbers.** For most models the history of a finished picture was one step short and its numbers were one too low.
+  Both are right for new pictures; a history that is already saved stays as it is.
+- **Going back to 1.2.11.** Its Image page sets a picture made with a split or with a curve of its own aside. The other
+  pictures stay, and 1.2.12 shows them all again.
 
 After updating, restart Hermes and the desktop app together so both use the same version of Continuo.
 
