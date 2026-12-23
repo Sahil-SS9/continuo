@@ -136,6 +136,30 @@ def _timeline_export_settings(request: Any) -> dict[str, Any]:
             "name": request.name or None, "folder": "chosen" if request.folder is not None else "project output", "music_dry": request.music_dry}
 
 
+async def _timeline_export_cut(request: Any, directory: str) -> tuple[dict[str, Any] | None, Any, dict[str, Any]]:
+    """(refusal, request, named): the request of a check or an export with the document it works on. Without ``document``
+    that is one read of the stored cut, and ``named`` holds its revision and timeline for the answer."""
+    if request.document is not None and request.expected_revision is None:
+        return None, request, {}
+    project_id = request.project_ref.project_id
+    try:
+        cut = await asyncio.to_thread(_timeline_read_document, _project_store_factory(), directory, project_id)
+    except (studio_core.ProjectError, ValueError) as exc:
+        return _timeline_error(exc), request, {}
+    revision = cut["revision"] if cut["exists"] else 0
+    if request.expected_revision is not None and request.expected_revision != revision:
+        conflict = studio_core.ProjectError("timeline_conflict", f"the timeline is at revision {revision}")
+        return _timeline_error(conflict), request, {}
+    if request.document is not None:
+        return None, request, {}
+    if not cut["exists"]:
+        return {"error": {"code": "no_cut", "message": "The project has no cut yet.", "retryable": False,
+                          "next": "No stored cut."}}, request, {}
+    document = {"project_id": project_id, "revision": revision, "state": cut["state"]}
+    named = {"revision": revision, "timeline_id": request.timeline_id or cut["state"]["active"]}
+    return None, request.model_copy(update={"document": document}), named
+
+
 def _timeline_export_bound_resolver(document: dict[str, Any], project_id: str, ffprobe: Path) -> tuple[Any, dict[str, str]]:
     """A ResolvedResolver over the project's own resolver; offline refs stay unbound (the
     plan then refuses with source_offline and names the items). Returns the binding too,
@@ -212,7 +236,7 @@ class TimelineExportLoudness(_ProjectRequest):
 
 class TimelineExportRequest(_ProjectRequest):
     """Export one timeline.  ``document`` is the studio.timeline/1 document (or its
-    ``state``).  Without ``sources`` and ``music`` the project's own resolver binds every
+    ``state``); without it the stored cut is read.  Without ``sources`` and ``music`` the project's own resolver binds every
     take, picture and pinned song (the default for a real project).  With them, ``sources``
     maps each clip ``source.ref`` and ``music`` each pinned ``track_sha256`` to a file
     inside the project's approved roots."""
@@ -221,7 +245,9 @@ class TimelineExportRequest(_ProjectRequest):
     project_ref: ProjectReference
     kind: Literal["film", "fcpxml", "fcp7", "edl", "otio"]
     timeline_id: str | None = Field(default=None, min_length=1, max_length=120)
-    document: dict[str, Any]
+    document: dict[str, Any] | None = None
+    # The revision the stored cut must have; another one is refused with timeline_conflict.
+    expected_revision: int | None = Field(default=None, ge=0)
     sources: dict[str, str] = Field(default_factory=dict, max_length=2000)
     music: dict[str, str] = Field(default_factory=dict, max_length=8)
     # Film masters (lane w2-cutdel): .mov with PCM 24-bit sound, verified with ffprobe; w14-dlv: the six
@@ -296,6 +322,9 @@ async def projects_timeline_export(request: TimelineExportRequest) -> Any:
             except (OSError, ValueError):
                 raise package.ExportError("source_outside_roots", "A source is outside the project's approved folders.") from None
 
+        refusal, request, named = await _timeline_export_cut(request, directory)
+        if refusal is not None:
+            return refusal
         resolver_module = sys.modules[f"{_TIMELINE_EXPORT_PACKAGE_NAME}.resolver"]
         ffmpeg, ffprobe = Path(FFMPEG_PATH), Path(FFPROBE_PATH)
         document = request.document
@@ -389,7 +418,8 @@ async def projects_timeline_export(request: TimelineExportRequest) -> Any:
         jobs = _timeline_export_jobs_for(request.project_ref.project_id, directory)
         # The render queue (lane w2-cutdel) lists each job with what it renders and its project.
         label = f"{request.name or plan.name} · {request.kind}" + (f" · {request.quality}" if request.kind == "film" else "")
-        stored = request.model_dump(mode="json", by_alias=True, exclude={"wait_ms"})
+        # The stored request holds the document, so "again" renders the same snapshot.
+        stored = request.model_dump(mode="json", by_alias=True, exclude={"wait_ms", "expected_revision"})
         state = jobs.start(key, request.kind, work, label=label, project_id=request.project_ref.project_id,
                            request=stored, settings=_timeline_export_settings(request))
         _TIMELINE_EXPORT_STATE.setdefault("keys", {})[state["job_id"]] = key
@@ -398,13 +428,13 @@ async def projects_timeline_export(request: TimelineExportRequest) -> Any:
         _job_authors_note([state["job_id"]])
         if request.wait_ms and state["state"] in {"waiting", "running"}:
             state = await jobs.wait(state["job_id"], request.wait_ms) or state
-        return _timeline_export_answer(state, project_dir)
+        return {**_timeline_export_answer(state, project_dir), **named}
     except studio_core.ProjectError as exc:
         return _project_error_response(exc)
     except package.ExportError as exc:
         body = _timeline_export_answer({"error": exc.as_dict()}, project_dir if "project_dir" in locals() else None)
         body.pop("schema", None)
-        return body
+        return {**body, **(named if "named" in locals() else {})}
     except Exception:  # noqa: BLE001 - finite plugin boundary
         return {"error": {"code": "export_failed", "message": "The export failed."}}
 

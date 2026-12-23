@@ -915,7 +915,7 @@ def _cut(src: Mapping[str, Any]) -> list[dict[str, Any]]:
     schema = src["export_schema"]()
     defs = schema.get("$defs", {})
     for name, prop in schema["properties"].items():
-        if name in ("schema", "project_ref", "document", "sources", "music", "timeline_id", "range"):
+        if name in ("schema", "project_ref", "document", "expected_revision", "sources", "music", "timeline_id", "range"):
             continue
         shape = _json_shape(prop, defs)
         rows.append(_row("cut", "deliver", "timeline-export", {"id": name, "label": name, "default": prop.get("default"), **shape},

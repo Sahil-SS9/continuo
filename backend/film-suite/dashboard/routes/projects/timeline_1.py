@@ -520,15 +520,21 @@ def _timeline_shot_link(state: Any, store: Any, directory: str, project_id: str)
     return shot.link_takes(state, shot.shot_takes(jobs))
 
 
+def _timeline_read_document(store: Any, directory: str, project_id: str) -> dict[str, Any]:
+    """The stored cut as /projects/timeline/read answers it; check and export of the stored cut read through here too."""
+    result = store.read_timeline(directory, project_id=project_id)
+    if result["exists"]:
+        result["state"] = _timeline_shot_link(result["state"], store, directory, project_id)
+    return result
+
+
 @project_router.post("/projects/timeline/read")
 async def projects_timeline_read(request: TimelineReadRequest) -> dict[str, Any]:
     try:
         directory = _project_reference_directory(request.project_ref)
         project_id = request.project_ref.project_id
         store = _project_store_factory()
-        result = await asyncio.to_thread(store.read_timeline, directory, project_id=project_id)
-        if result["exists"]:
-            result["state"] = await asyncio.to_thread(_timeline_shot_link, result["state"], store, directory, project_id)
+        result = await asyncio.to_thread(_timeline_read_document, store, directory, project_id)
         if request.detail == "summary":
             return _timeline_module("document").summary_of(result)
         if request.detail == "cuts":

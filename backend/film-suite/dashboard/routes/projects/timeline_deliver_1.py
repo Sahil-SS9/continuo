@@ -16,7 +16,8 @@ class TimelineExportCheckRequest(_ProjectRequest):
 
     project_ref: ProjectReference
     timeline_id: str | None = Field(default=None, min_length=1, max_length=120)
-    document: dict[str, Any]
+    document: dict[str, Any] | None = None
+    expected_revision: int | None = Field(default=None, ge=0)
     sources: dict[str, str] = Field(default_factory=dict, max_length=2000)
     music: dict[str, str] = Field(default_factory=dict, max_length=8)
     range: TimelineExportRange | None = None
@@ -43,6 +44,9 @@ async def projects_timeline_export_check(request: TimelineExportCheckRequest) ->
         manifest = _project_store_factory().read_project(directory, expected_project_id=request.project_ref.project_id)
         project_dir = Path(os.path.realpath(directory))
         roots = [*manifest["approved_roots"], str(project_dir)]
+        refusal, request, named = await _timeline_export_cut(request, directory)
+        if refusal is not None:
+            return refusal
         document = request.document
         if document.get("project_id") not in (None, request.project_ref.project_id):
             return {"error": {"code": "project_scope_mismatch", "message": "The timeline belongs to another project."}}
@@ -71,11 +75,11 @@ async def projects_timeline_export_check(request: TimelineExportCheckRequest) ->
                 answer = {**answer, "package_name": name, "package_stamp": now.strftime("%Y%m%d-%H%M%S")}
             except Exception:  # noqa: BLE001 - the preview never fails the check
                 pass
-        return answer
+        return {**answer, **named}
     except studio_core.ProjectError as exc:
         return _project_error_response(exc)
     except package.ExportError as exc:
-        return {"error": exc.as_dict()}
+        return {"error": exc.as_dict(), **(named if "named" in locals() else {})}
     except Exception:  # noqa: BLE001 - finite plugin boundary
         return {"error": {"code": "check_failed", "message": "The check failed."}}
 
