@@ -157,12 +157,13 @@ def run(audio_path: str | Path, *, device: str | None = None) -> dict[str, Any]:
     record = locate()
     if record is None:
         return {"ok": False, "reason": "not_installed"}
-    queue = comfy_queue_state() if device is None else "not_checked"
-    requested = device or choose_device(queue)
-    request = {"schema": "studio.beat-runner-request/1", "audio_path": str(audio_path), "device": requested,
-               "checkpoint": record["checkpoint"], "checkpoint_sha256": record.get("checkpoint_sha256", CHECKPOINT_SHA256)}
-    job: dict[str, Any] = {"requested_device": requested, "queue": queue}
     with _Lock(engine_dir() / _LOCK_NAME):
+        # Read only now: the wait for another analysis can be long, and ComfyUI may have taken work meanwhile.
+        queue = comfy_queue_state() if device is None else "not_checked"
+        requested = device or choose_device(queue)
+        request = {"schema": "studio.beat-runner-request/1", "audio_path": str(audio_path), "device": requested,
+                   "checkpoint": record["checkpoint"], "checkpoint_sha256": record.get("checkpoint_sha256", CHECKPOINT_SHA256)}
+        job: dict[str, Any] = {"requested_device": requested, "queue": queue}
         job["nvidia_smi_before_mb"] = gpu_memory_used_mb()
         started = time.perf_counter()
         try:

@@ -158,9 +158,18 @@ def write_flac(path: Path, samples: np.ndarray, rate: int, ffmpeg: str | os.Path
     _win_io.replace(temporary, path)
 
 
+def _is_pending(comfy: Any, prompt_id: str) -> bool:
+    """Whether ComfyUI still holds the prompt in its waiting line (a queue that cannot be read says nothing)."""
+    try:
+        return any(row[1] == prompt_id for row in comfy.queue().get("queue_pending") or [])
+    except Exception:  # noqa: BLE001 - the history read decides how the job ends
+        return False
+
+
 def run(*, source: Path, split: str, comfy: Any, out_dir: Path, ffmpeg: str | os.PathLike[str],
         on_progress: Callable[[float, str], None] = lambda _f, _s: None, should_stop: Callable[[], bool] = lambda: False,
-        clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
+        clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
+        gpu_memory: Callable[[], int | None] = lambda: None) -> dict[str, Any]:
     """One separation, blocking. Returns the stored result (stems with seconds and peaks, measured)."""
     started = clock()
     entry, _graph = load_split(split)
@@ -170,7 +179,9 @@ def run(*, source: Path, split: str, comfy: Any, out_dir: Path, ffmpeg: str | os
     uploaded = comfy.upload(data, name)
     graph = compile_graph(split, uploaded)
     comfy.queue()  # read before the submit; we only ever append behind what is there
+    job = {"nvidia_smi_before_mb": gpu_memory()}
     prompt_id = comfy.submit(graph)
+    queued = False
     on_progress(0.05, "waiting")
     while True:
         done = comfy.history(prompt_id)
@@ -178,11 +189,18 @@ def run(*, source: Path, split: str, comfy: Any, out_dir: Path, ffmpeg: str | os
             break
         if should_stop():
             raise StemsError("stems_stopped", "Stopped waiting (the engine finishes it on its own)")
-        live = comfy.progress(prompt_id)
-        on_progress(0.05 + 0.8 * (live if isinstance(live, (int, float)) else 0.0), "separating")
+        if _is_pending(comfy, prompt_id):
+            queued = True
+            on_progress(0.05, "waiting for ComfyUI's queue")
+        else:
+            if queued:  # its turn starts now: what the work ahead of it held is not its "before"
+                queued, job["nvidia_smi_before_mb"] = False, gpu_memory()
+            live = comfy.progress(prompt_id)
+            on_progress(0.05 + 0.8 * (live if isinstance(live, (int, float)) else 0.0), "separating")
         if clock() - started > TIMEOUT_SECONDS:
             raise StemsError("stems_timeout", "The separation took too long")
         sleep(POLL_SECONDS)
+    job["nvidia_smi_after_mb"] = gpu_memory()
     status = done.get("status") or {}
     if status.get("status_str") == "error":
         messages = [m for m in status.get("messages") or [] if isinstance(m, list) and m and m[0] == "execution_error"]
@@ -208,7 +226,7 @@ def run(*, source: Path, split: str, comfy: Any, out_dir: Path, ffmpeg: str | os
     result = {"schema": SCHEMA, "split": split, "label": entry["label"], "model_label": entry["model_label"], "sample_rate": rate, "channels": channels,
               "seconds": round(mix.shape[0] / rate, 3), "prompt_id": prompt_id, "took_seconds": round(clock() - started, 2),
               "stems": [{"id": o["id"], "label": o["label"], "seconds": round(stems[o["id"]].shape[0] / rate, 3), "peaks": peaks(stems[o["id"]])} for o in entry["outputs"]],
-              "measured": measure(mix, stems, rate), "made_at": time.time()}
+              "measured": measure(mix, stems, rate), "job": job, "made_at": time.time()}
     (out_dir / "result.json").write_text(json.dumps(result), encoding="utf-8")
     on_progress(1.0, "done")
     return result

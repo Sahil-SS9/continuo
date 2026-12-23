@@ -184,3 +184,56 @@ def test_vocals_rest_and_refusals(env):
     refused = env.call("continuo_audio_stems_start", path=str(env.song), approved_roots=roots, project_ref=env.ref, split="four")
     assert refused["ok"] is False and refused["data"]["error"]["code"] == "stems_not_ready"
     assert env.call("continuo_audio_stems_status", job_id="stm_" + "0" * 32)["data"]["reason_code"] == "stems_job_unknown"
+
+
+def test_queued_behind_other_work_says_it_waits_and_records_gpu_memory(api, tmp_path):
+    """While ComfyUI runs or holds other work before the separation, the stage names that wait, not "separating"."""
+    stems = api._audio_stems_module
+
+    class Queued(FakeEngine):
+        polls = 0
+
+        def history(self, prompt_id):
+            self.polls += 1
+            return super().history(prompt_id) if self.polls > 4 else None
+
+        def queue(self):
+            self.calls.append(("queue", None))
+            if self.polls in (1, 2):
+                return {"queue_running": [[0, "artist"]], "queue_pending": [[1, "prompt-1"]]}
+            return {"queue_running": [[1, "prompt-1"]] if self.polls else [[0, "artist"]], "queue_pending": []}
+
+        def progress(self, prompt_id):
+            return 0.5 if self.polls > 2 else None
+
+    song = tmp_path / "song.wav"
+    _ff("-f", "lavfi", "-i", "sine=f=440:sample_rate=48000:d=4", "-ac", "2", str(song))
+    engine = Queued(tmp_path, {"vocals": 440})
+    stages: list[str] = []
+    readings = iter([1000, 9000, 1200])
+    result = stems.run(source=song, split="vocals_rest", comfy=engine, out_dir=tmp_path / "out", ffmpeg=FFMPEG,
+                       on_progress=lambda _f, stage: stages.append(stage), sleep=lambda _s: None, gpu_memory=lambda: next(readings))
+    assert stages == ["uploading", "waiting", "waiting for ComfyUI's queue", "waiting for ComfyUI's queue",
+                      "separating", "separating", "measuring", "done"]
+    # before = when the separation left the queue (not while the other work held the memory), after = when it ended
+    assert result["job"] == {"nvidia_smi_before_mb": 9000, "nvidia_smi_after_mb": 1200}
+    assert [c[0] for c in engine.calls].count("submit") == 1
+
+
+def test_song_map_names_the_wait_of_its_separation(api, tmp_path, monkeypatch):
+    seen: list[str] = []
+    job = {"track_sha256": "a" * 64, "progress": 0.0, "stage": "starting"}
+
+    def separate(**kwargs):
+        for stage in ("waiting for ComfyUI's queue", "separating"):
+            kwargs["on_progress"](0.05, stage)
+            seen.append(job["stage"])
+
+    monkeypatch.setattr(api._audio_stems_module, "stored", lambda _folder: None)
+    monkeypatch.setattr(api._audio_stems_module, "run", separate)
+    monkeypatch.setattr(api, "_audio_stems_comfy", lambda: None)
+    monkeypatch.setattr(api, "_song_map_grid", lambda *_a: ([], [], 4.0))
+    monkeypatch.setattr(api, "_song_map_lyrics", lambda *_a: "la")
+    monkeypatch.setattr(api._song_map_module, "build", lambda **kwargs: kwargs["stems"]())
+    api._song_map_run(job, tmp_path / "song.wav", None)
+    assert seen == ["waiting for ComfyUI's queue", "stems"], job

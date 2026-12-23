@@ -50,13 +50,15 @@ def _song_map_lyrics(digest: str, project_ref: MusicProjectReference | None) -> 
     return text if isinstance(text, str) and text.strip() else None
 
 
-def _song_map_stems(source: Path, digest: str) -> dict[str, Any]:
+def _song_map_stems(source: Path, digest: str, progress: Any = lambda f, s: None) -> dict[str, Any]:
     """Vocals + instrumental of the Suite's audio-stems-v1 vocals_rest split (stored ones reused)."""
     out_dir = _audio_stems_dir(digest, "vocals_rest")
     try:
         kept = _audio_stems_module.stored(out_dir)
         if kept is None:
-            _audio_stems_module.run(source=source, split="vocals_rest", comfy=_audio_stems_comfy(), out_dir=out_dir, ffmpeg=FFMPEG_PATH)
+            _audio_stems_module.run(source=source, split="vocals_rest", comfy=_audio_stems_comfy(), out_dir=out_dir, ffmpeg=FFMPEG_PATH,
+                                    on_progress=lambda _f, stage: progress(0.1, stage if stage.startswith("waiting for") else "stems"),
+                                    gpu_memory=_song_map_module.gpu_memory_used_mb)
             source_state = "separated"
         else:
             source_state = "stored"
@@ -95,7 +97,7 @@ def _song_map_run(job: dict[str, Any], source: Path, project_ref: MusicProjectRe
         lyrics = _song_map_lyrics(digest, project_ref)
         result = _song_map_module.build(cache_dir=_song_map_cache_dir(), audio_path=source, track_sha256=digest, duration=duration,
                                         beats=beats, downbeats=downbeats, lyrics=lyrics,
-                                        stems=lambda: _song_map_stems(source, digest), progress=progress)
+                                        stems=lambda: _song_map_stems(source, digest, progress), progress=progress)
         job["result"] = result
         if lyrics is None:
             _song_map_write_draft(digest, project_ref, result)

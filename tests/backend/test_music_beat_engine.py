@@ -316,3 +316,38 @@ class BeatEngineQualityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BeatEngineGpuTurnTests(unittest.TestCase):
+    def test_queue_is_read_after_waiting_for_the_engine_lock(self):
+        """A second analysis waits for the first; work queued on ComfyUI meanwhile keeps it off the GPU."""
+        engine = _load("fs_beat_engine_turn", DASH / "music_core" / "beat_engine.py")
+        queue = ["empty"]
+
+        class BusyWhenTurnComes:
+            def __init__(self, *_a, **_k):
+                pass
+
+            def __enter__(self):
+                queue[0] = "busy"
+
+            def __exit__(self, *_exc):
+                return None
+
+        record = {"python": sys.executable, "runner": "runner.py", "checkpoint": "model.ckpt"}
+        asked: list[str] = []
+
+        def fake_run(_command, *, input, **_kwargs):
+            asked.append(json.loads(input)["device"])
+            return mock.Mock(returncode=1, stdout="", stderr="")
+
+        with mock.patch.dict(os.environ, {}, clear=False), \
+             mock.patch.object(engine, "locate", return_value=record), \
+             mock.patch.object(engine, "_Lock", BusyWhenTurnComes), \
+             mock.patch.object(engine, "comfy_queue_state", lambda: queue[0]), \
+             mock.patch.object(engine, "gpu_memory_used_mb", return_value=1), \
+             mock.patch.object(engine.local_data, "is_macos", return_value=False), \
+             mock.patch.object(engine.subprocess, "run", fake_run):
+            os.environ.pop("FILM_SUITE_BEAT_DEVICE", None)
+            job = engine.run("song.wav")["job"]
+        self.assertEqual((asked, job["queue"], job["requested_device"]), (["cpu"], "busy", "cpu"))

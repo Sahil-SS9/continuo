@@ -126,7 +126,8 @@ def _audio_stems_run(job: dict[str, Any], source: Path, digest: str) -> None:
         job["progress"], job["stage"] = max(job["progress"], min(0.99, float(fraction))), stage
     try:
         result = _audio_stems_module.run(source=source, split=job["split"], comfy=_audio_stems_comfy(), out_dir=_audio_stems_dir(digest, job["split"]),
-                                         ffmpeg=FFMPEG_PATH, on_progress=progress, should_stop=lambda: job["stop"])
+                                         ffmpeg=FFMPEG_PATH, on_progress=progress, should_stop=lambda: job["stop"],
+                                         gpu_memory=_song_map_module.gpu_memory_used_mb)
         job["result"] = result
         job["status"], job["progress"], job["stage"] = "done", 1.0, "done"
     except _audio_stems_module.StemsError as exc:

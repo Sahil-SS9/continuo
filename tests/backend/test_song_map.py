@@ -119,7 +119,7 @@ def env(api, tmp_path, monkeypatch):
                                        "vocals": str(song), "instrumental": str(song)}}
     patches = [mock.patch.object(api, "_song_map_grid", return_value=(beats, downs, 6.0)),
                mock.patch.object(api, "_song_map_lyrics", side_effect=lambda d, p: state["lyrics"]),
-               mock.patch.object(api, "_song_map_stems", side_effect=lambda s, d: dict(state["stems"])),
+               mock.patch.object(api, "_song_map_stems", side_effect=lambda s, d, *_: dict(state["stems"])),
                # w18-amap (AUD-135): no lyrics -> the recognizer reads the vocal stem; here it hears nothing (a sine).
                mock.patch.object(sys.modules["film_suite_song_map"], "transcriber_id", return_value="faster-whisper-test/large-v3/cpu-int8"),
                mock.patch.object(sys.modules["film_suite_song_map"], "transcribe_vocals", return_value={"speech_s": 0.0, "segments": []})]
