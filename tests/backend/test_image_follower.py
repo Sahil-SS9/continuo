@@ -91,6 +91,9 @@ def test_a_booting_engine_is_not_evidence_that_the_picture_was_lost():
         stage = "off"
 
         def health(url):
+            # Only the follower's own questions count: a thread left by another test may look for a ComfyUI just now.
+            if endpoint.IMAGE_FOLLOWING.get() is None and threading.current_thread().name != "fs-image-follower":
+                return False
             checks.append((stage, url))
             return url == origin and stage == "ready"
 

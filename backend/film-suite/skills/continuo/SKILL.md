@@ -88,7 +88,8 @@ Motion guide.
 - Read the needed state once: suite state, then one read of that family (e.g. `continuo_timeline_read` detail
   `summary`). Do not re-read to be sure.
 - Send the whole change in one call (`continuo_timeline_apply` takes multiple verbs; script writes take the revision
-  you read). Its `label` is one short sentence in the artist's words about the change, shown next to Undo and in History.
+  you read). Pass `label` to `continuo_timeline_apply`: one short sentence in the artist's words saying what the change
+  does; the artist reads it next to Undo and in History.
 - The change's answer is the check; read again only if pending or asked.
 - A refusal gives a reason code and usually a fix: apply it once; after two refusals of the same kind stop and tell
   the artist what was refused.
