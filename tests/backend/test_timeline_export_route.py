@@ -90,7 +90,8 @@ def test_route_and_tools_are_mounted_once_with_real_schemas(env):
                     "continuo_timeline_export_check": "/projects/timeline/export/check",
                     "continuo_timeline_export_queue": "/projects/timeline/export/queue"}
     schema = tools.schemas_for(api)["continuo_timeline_export"]["parameters"]
-    assert {"schema", "project_ref", "kind", "document"} <= set(schema["required"])
+    # document is optional: without it the stored cut is exported (test_export_stored_cut.py).
+    assert set(schema["required"]) == {"schema", "project_ref", "kind"} and "document" in schema["properties"]
     assert schema["properties"]["kind"]["enum"] == ["film", "fcpxml", "fcp7", "edl", "otio"]
 
 

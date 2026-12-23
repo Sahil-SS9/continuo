@@ -276,13 +276,15 @@ def test_extracted_declarations_are_ast_identical_to_generic_image_admission():
     # The image follower adds its lifecycle, scope selection and background reconciliation helpers.
     # A queued stem separation: the stems job and the song map's separation hand the GPU memory reading to the
     # separation, and the song map shows its wait stage (_audio_stems_run, _song_map_stems, _song_map_run).
-    assert len(declarations) == 2505
+    # Check and export of the stored cut: _timeline_read_document (the reader the read route now shares) and
+    # _timeline_export_cut; the export and check request models and routes change, HTTP declarations do not.
+    assert len(declarations) == 2507
     # The sha256 of the same declarations in canonical form: every AST node with its field names and values, so a
     # changed body, signature, default, constant, decorator or docstring changes it, a comment does not. The value pins
     # the route code itself, not only its size. After an intended change take the new value from this test's failure
     # and name the declarations whose bodies changed in the commit message; the history of earlier values is in git.
     assert hashlib.sha256(canonical.encode()).hexdigest() == (
-        '334fd3c9763692c610ffac0f2bf414821a2a3080874e26ef70aa59c4f3131292'
+        'b1f7cebdee35f0cab49c21a66039d948615760332d61fbafb4b6807ad9e05b2c'
     )
 
 
