@@ -51,7 +51,7 @@
     "agent_route_tools": {
       "repository_path": "backend/film-suite/agent_tools.py",
       "live_path_relative_to_hermes_home": "plugins/film-suite/agent_tools.py",
-      "sha256": "57b9178fc53f8bbdc6820b254dfc99efa5b18bf794d8f9250fe89e1b6d275341"
+      "sha256": "42d5b85437742b9a10f1b54d7aae921b061570ff5bf8712fa3299b874c955402"
     },
     "film_events": {
       "repository_path": "backend/film-suite/dashboard/film_events.py",
