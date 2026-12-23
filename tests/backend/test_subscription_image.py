@@ -146,6 +146,13 @@ def test_catalog_entry_is_its_own_provider_group_and_never_default():
          '"source": "Saganaki22/ComfyUI-OmniVoice-TTS 0.4.7, read live; workflows/omnivoice-clone-v1, omnivoice-design-v1"'),
         ('"source": "PedroMarinhoDev/ComfyUI-Drama3 live 21.10.; workflows/drama3-clone-v1"',
          '"source": "PedroMarinhoDev/ComfyUI-Drama3, read live; workflows/drama3-clone-v1"'),
+        # MiniMax H3 stages: the options Continuo does not offer are named.
+        ('"notes": ["Shared target 1.5 MP, multiple of 32; optional LMS sharpening."]',
+         '"notes": ["Shared target 1.5 MP, multiple of 32.", "Not offered by Continuo: Ref2V upscale and LMS sharpening."]'),
+        ('"notes": ["needs_padding_fix", "The H3 workbench graph 0.6',
+         '"notes": ["needs_padding_fix", "Not offered by Continuo: Time 2x/3x and de-rope.", "The H3 workbench graph 0.6'),
+        ('"notes": ["Delivered audio is never replaced by the temporal pass."]',
+         '"notes": ["Delivered audio is never replaced by the temporal pass.", "Not offered by Continuo: audio refine."]'),
     ):
         expected = 2 if "prompt_enhancer" in before else 1
         assert old.count(before.encode()) == expected, before
