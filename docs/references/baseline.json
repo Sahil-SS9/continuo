@@ -11,7 +11,7 @@
     "backend_api": {
       "repository_path": "backend/film-suite/dashboard/plugin_api.py",
       "live_path_relative_to_hermes_home": "plugins/film-suite/dashboard/plugin_api.py",
-      "sha256": "9d51e23e1733f9f455fc42c661047a7fec973e02eebd36a8dd9fd8ed3ab0fe69"
+      "sha256": "eb9b488c16f5924448dc667fa324ffca9bfdd335fa765ce4c03eec486f02845c"
     },
     "agent_plugin": {
       "repository_path": "backend/film-suite/__init__.py",
@@ -51,7 +51,7 @@
     "agent_route_tools": {
       "repository_path": "backend/film-suite/agent_tools.py",
       "live_path_relative_to_hermes_home": "plugins/film-suite/agent_tools.py",
-      "sha256": "42d5b85437742b9a10f1b54d7aae921b061570ff5bf8712fa3299b874c955402"
+      "sha256": "b81f6629826d83c79ba02bd334e2ffb414f05681e59125d96e12e7465b8bfd06"
     },
     "film_events": {
       "repository_path": "backend/film-suite/dashboard/film_events.py",
@@ -573,7 +573,7 @@
         "audio_stems.py": "85a3abf2a050022d73f2c7b8c1ece181561e9c8363f280c603c641ffbea39eee",
         "bounded_download.py": "31e0e95b57b9076347232c5125e63878612ab736d5230f8042975cf3298e5a32",
         "catalog_create_workflow_adapter.py": "154d8c07d3dcb2cd7cc6fe180f50a6318c47d9f39ef4fa4e9f78f5a83a2b14a2",
-        "comfy_endpoint.py": "d4670389f43ba4afe6272a17fb5548a2596d1817a091eefca45526c3d999f4a6",
+        "comfy_endpoint.py": "7249e9f4935d5613149a3f4907cfb47435a10e1756807003c43818900e05d1ce",
         "comfy_failure.py": "a481e9118a1e72cf21df332fe809403462f444a4aa78e242552ce93a6bf871ba",
         "comfy_root.py": "9dc7dbae64023fe35443ea9e6d7ab056db036a9e053db750a9ba5489a83282a1",
         "comfyui_client.py": "04bd1b12891b7ec81388a671830515ebda523b7f474236b8ac7a643055f1632a",
@@ -601,10 +601,10 @@
         "image_attach.py": "86775ec9f3ca3b28ce1a1db4f56fad198567a774e7ee4e372941d1924701f4c1",
         "image_box.py": "9d7332ab3dbe87c8527256e3b9aaf4471fd585d9260b38cae12541df357bd450",
         "image_box_find.py": "11cd025795f981f326681e769b8c4f7470357926f4a0d33fa3b6ebd6a89c1f4e",
-        "image_collect.py": "79ced37e944be8f7a98fd891c94acd179db7f6a8c3f7103bf5ad976a9e0e3eb7",
+        "image_collect.py": "1b2c550201044c37ac6970e98de6d9f26e3fffff472463797f5bcb28bb037d0a",
         "image_compose.py": "2ff0d3847d03e9c78394c601187dc38f5a8a6cb7c21200f42e32505100743c0d",
         "image_contract.py": "b5a4912939dc964812250b4272daf676582e0099a4fd77e312d97b6da1596803",
-        "image_coordinator.py": "185ace4837c638991411da02f0a4b0355b15edee14603cddfac04983141996aa",
+        "image_coordinator.py": "f068edbce590f6f60027be9aef6eed98276ea1e979e33016938e9ebece467cd5",
         "image_edit_capabilities.v1.json": "8ae6e387e3d9542c17491f3af738e8617daf8cbe562f0e25da9391b0b652d8f8",
         "image_edit_contract.py": "eff1eaa0d7a929ac5f8fed58adcdf815b83516ebd07dd74b57e9826e42e9b354",
         "image_edit_service.py": "58fa6eb7d18e7f7882a89d3076155669d74aa2249ff2876766510f2e22d9ce35",
@@ -636,7 +636,7 @@
         "model_evidence.v1.json": "9014c602b2aa1b307ed03575f0da3c2e5f84cb66d6eb366f772e39a14e0bb799",
         "model_fetch.py": "2dc32b319230bdccee12323919f3fa023c032143d29236f54d7faa424f2e5be3",
         "node_packages.py": "8c94b95d289e2b695aae2e0aa16c311ca0c9fedf2e92d1b0c0b18d2dae41d6d3",
-        "open_takes.py": "6a8bed0fb9035f349dc91b872a1d6260fda57e07e0e97bcb91ab5d7978cb95f9",
+        "open_takes.py": "bf536e3c209abc4625da41883dcf042031641dfabd8bd794657a53636822f760",
         "p_h3_image_edit_adapter.py": "8891aa6ba2589c15bcc70163401ad933bf5c0d0f28a8d48ccc19386b6541a564",
         "p_h3_image_workflow_adapter.py": "46f35efa480f967540ad69e6106d960cf1a2f7ad73319fdc28145c1326fa4a5d",
         "paid/__init__.py": "7a03fc21f5bd392005d7ab1159a825865fc448b114b567a84d33347fa9aac130",
@@ -755,10 +755,11 @@
         "generation/h3_lineage_1.py": "1577de66502fdb35144ec73aba43299bd6d649c4824db1f7334e8722ec2bc040",
         "generation/h3_sound_1.py": "1a599dd2d4c5fc112bf1e21d39fe43a48d7800e12d02e3550a521452e0a0bbd7",
         "generation/health_scope_1.py": "18cd8daa7e9f7041e3e7160bcaea2a6c6f5deb528d05ea84cb2d200af3e55068",
+        "generation/image_follower_1.py": "fc33b1bf71121ff9f2d7687d846817d249692a80d6c9987ff9511ec10188ae6d",
         "generation/job_authors_1.py": "757a00c8105a09042712f09d0dff744960195a1c2834c437a64c351eeeb08703",
         "generation/job_causes_1.py": "8208ec36d6958ac2d9f329f41fce6829f1b67c2fd10b935205e43b2f2516c74d",
         "generation/job_names_1.py": "9b04921c8501b576ee9e0037f438a5cdcbbbfa870e03c8e298b3eff00de1b350",
-        "generation/jobs_1.py": "7490718fd2be1e18a2d42f27ed9a0cd03c71335cf012753b3e0b96aac54e5353",
+        "generation/jobs_1.py": "a0e9e49e38bf4b25b6cad2d121072bcae90fd53d7ecac3b1567c9b593df2f301",
         "generation/jobs_audio_1.py": "f5c33ceaf158b0eac82c2cb2148fab9cef934e9dd35c54cba033d9ec4ffe46a0",
         "generation/jobs_dismiss_1.py": "aa31b3b6fc0847d783fed5ed8a6fe2f48ab04f0b867644ee41071afef1344eca",
         "generation/lifecycle_1.py": "558394abfcfc3d402fc0dc83b1418c10df66318f9092903afee1029198e155a1",
@@ -776,8 +777,8 @@
         "generation/take_delete_1.py": "94104ac7e9243ade1f451e8c5f31f5128b613b8e892927d01f1c96c2ac2b9d2f",
         "generation/take_length_1.py": "4907f0175f412b6ed6c578018e603cc1a267f94acb51940c22c6aea387ca7c52",
         "generation/take_owners_1.py": "c01160ff05452f0a92e37c52a553ec3c71cce7c3cea74226a1840d9002e1aaf2",
-        "generation/video_line_1.py": "b78a35f62765d190c2797aed924eb5a123201514a1b1b8b5e02a61b6de0fbc0b",
-        "generation/video_line_engine_1.py": "6a14db24fe52fee527bc5c0bd2149f5c2bf4038a6204dd12c8ae4b762d17d0bd",
+        "generation/video_line_1.py": "f72d6c4ce173c64ef0917cb26f73d88882b67cd6860a0fd8ffd82ea92dc47422",
+        "generation/video_line_engine_1.py": "d4c38ee14db0b131f9dc13c7f188ff6dd588f1bd479fa6b97f86a16c2c62fffc",
         "generation/video_line_order_1.py": "3d9424848e5ae91c890f2142975bc2433d9b2d81f09b8c1ba25fa7026ad0d7aa",
         "generation/video_line_settle_1.py": "ac7d126001a106b381cc4b0d84f32eb78076cff1c3ebe2441bc3c6e2634db775",
         "generation/video_line_worker_1.py": "990acd671c2c3087c183926c67c63316bcdf9d56d787e851f1ac5af74738fc90",
@@ -871,7 +872,7 @@
         "shared/constants_1.py": "83796e8c1f0c96a38ac41c6663e2618dd1ed7e9679ddf8ca420a77d305b15cad",
         "shared/dependencies_1.py": "5dc0c4361b15b4f514938b252b3a1b0c83dab07db58378a359cfbf56b8745cec",
         "shared/errors_1.py": "37ac9e93da59b213bd777daf8bf28fbb2affabcc82792c864dda980fd38c3332",
-        "shared/events_1.py": "96ac8497a4fa009d6622482fa292fc6dc9c043ab856ac4a783a92a75c2284eda",
+        "shared/events_1.py": "7411153e94e4c57a04b1362520d4a9d288055a26129c8017c68df50092d39767",
         "shared/frame_1.py": "aa747a2a07b420edec82d1e682e9139616d90a890c5b4cf2d71e9d3801b2d0ca",
         "shared/paths_1.py": "ebf0d36cc36d5fd8cf96e177fe4499b0d8dae94aabc0f9a05ecf5aa934d7eee6",
         "shared/paths_2.py": "cfb1e600cd22b5961120316acc1cc49b78d2cae6929681f4a4016736ab02fbbd",
