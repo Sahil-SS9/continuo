@@ -185,6 +185,14 @@ def test_h3_modes_stages_and_temporal_padding_note(catalog):
     assert all("needs_padding_fix" not in s["notes"] for k, s in stages.items() if k != "temporal")
 
 
+def test_h3_stage_options_continuo_does_not_offer_are_named_as_facts(catalog):
+    stages = {s["id"]: s for s in _variant(catalog, "minimax_h3", "ce_0_6")["stages"]}
+    assert "Not offered by Continuo: Time 2x/3x and de-rope." in stages["temporal"]["notes"]
+    assert "Not offered by Continuo: Ref2V upscale and LMS sharpening." in stages["upscale"]["notes"]
+    assert "Not offered by Continuo: audio refine." in stages["audio"]["notes"]
+    assert not any("optional LMS" in note for note in stages["upscale"]["notes"])
+
+
 def test_suite_targets_only_for_wired_krea_and_h3(catalog):
     wired = {(f["id"], v["id"]): v["suite_targets"] for f in catalog["families"] for v in f["variants"] if v["suite_targets"]}
     assert wired == {

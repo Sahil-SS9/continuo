@@ -444,10 +444,10 @@
             {"id": "sampling_recipe", "label": "Sampling recipe", "options": ["native", "sandwich", "fast_0903", "custom_single"], "classes": [], "notes": []},
             {"id": "attention", "label": "Attention", "options": ["comfy_kitchen", "sage", "pytorch"], "classes": [], "notes": ["Optional SLA / native sparse."]},
             {"id": "cache", "label": "Cache", "options": ["none", "t8", "spectrum"], "classes": [], "notes": []},
-            {"id": "upscale", "label": "Upscale", "options": ["lbh", "lbh_refine", "ref2v"], "classes": ["MinimaxH3LatentUpscaler3D"], "notes": ["Shared target 1.5 MP, multiple of 32; optional LMS sharpening."]},
-            {"id": "temporal", "label": "Time", "options": ["none", "de_rope", "simple_temporal_2x", "simple_temporal_3x"], "classes": ["ImageBatchRepeatInterleaving", "AudioSpeedShift", "LTXVConcatAVLatent", "VHS_SelectEveryNthImage"], "notes": ["needs_padding_fix", "The H3 workbench graph 0.6 (2026-10-02) removed the 17k+5 padding/crop nodes of Simple Temporal that RC2 verified."]},
+            {"id": "upscale", "label": "Upscale", "options": ["lbh", "lbh_refine", "ref2v"], "classes": ["MinimaxH3LatentUpscaler3D"], "notes": ["Shared target 1.5 MP, multiple of 32.", "Not offered by Continuo: Ref2V upscale and LMS sharpening."]},
+            {"id": "temporal", "label": "Time", "options": ["none", "de_rope", "simple_temporal_2x", "simple_temporal_3x"], "classes": ["ImageBatchRepeatInterleaving", "AudioSpeedShift", "LTXVConcatAVLatent", "VHS_SelectEveryNthImage"], "notes": ["needs_padding_fix", "Not offered by Continuo: Time 2x/3x and de-rope.", "The H3 workbench graph 0.6 (2026-10-02) removed the 17k+5 padding/crop nodes of Simple Temporal that RC2 verified."]},
             {"id": "rife", "label": "RIFE 48 fps", "options": ["off", "on"], "classes": ["FrameInterpolationModelLoader", "FrameInterpolate"], "notes": []},
-            {"id": "audio", "label": "Audio finish", "options": ["generated", "audio_refine"], "classes": [], "notes": ["Delivered audio is never replaced by the temporal pass."]}
+            {"id": "audio", "label": "Audio finish", "options": ["generated", "audio_refine"], "classes": [], "notes": ["Delivered audio is never replaced by the temporal pass.", "Not offered by Continuo: audio refine."]}
           ],
           "notes": ["Mode follows the inputs: none = T2V, first = I2V, first + last = FFLF, references = R2V.", "Mask retake, bridge and sequence need their own qualification; trim stays outside the Suite."],
           "suite_targets": ["minimax-h3-frames-v1", "minimax-h3-references-v1"],
