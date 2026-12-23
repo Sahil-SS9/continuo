@@ -66,7 +66,7 @@
     "skill_continuo": {
       "repository_path": "backend/film-suite/skills/continuo/SKILL.md",
       "live_path_relative_to_hermes_home": "plugins/film-suite/skills/continuo/SKILL.md",
-      "sha256": "a0e9e52075ad5748f829206506f9032c46904d3dba1e8b4780f19b0013d9512e"
+      "sha256": "0fc55fafdd3af945d9b659846be89d9e3e4f891ad8b850dd8bdaed21ec92d1f6"
     },
     "skill_image_prompts": {
       "repository_path": "backend/film-suite/skills/image-prompts/SKILL.md",
