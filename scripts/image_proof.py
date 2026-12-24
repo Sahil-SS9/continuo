@@ -40,8 +40,11 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DASHBOARD = REPO_ROOT / "backend" / "film-suite" / "dashboard"
-GENERATION_PACKAGE = "film_suite_generation"  # image_store.py imports the contract under this name
-STUDIO_CORE_PACKAGE = "film_suite_studio_core"
+_lazy_spec = importlib.util.spec_from_file_location("film_suite_lazy_module", DASHBOARD / "lazy_module.py")
+_lazy_module = importlib.util.module_from_spec(_lazy_spec)
+_lazy_spec.loader.exec_module(_lazy_module)
+GENERATION_PACKAGE = _lazy_module.own_name("film_suite_generation")  # image_store.py imports the contract under this name
+STUDIO_CORE_PACKAGE = _lazy_module.own_name("film_suite_studio_core")
 
 PROMPT = "a single red apple on a wooden table, soft window light, photographic"
 WIDTH = 1024

@@ -21,7 +21,7 @@ _lazy_module = importlib.util.module_from_spec(_lazy_module_spec)
 _lazy_module_spec.loader.exec_module(_lazy_module)
 
 try:
-    contract = importlib.import_module("film_suite_generation.image_contract")
+    contract = importlib.import_module(_lazy_module.own_name("film_suite_generation") + ".image_contract")
 except ImportError:  # pragma: no cover - direct isolated module loading
     contract = None
     for _name, _module in tuple(sys.modules.items()):

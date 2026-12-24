@@ -15,7 +15,7 @@ from unittest import mock
 
 import pytest
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 from tests.backend.test_w45_s4_edit_readiness import _get
 
 TARGET = "krea2-turbo-t2i-create"
@@ -70,7 +70,7 @@ class KreaEngine:
 
     @staticmethod
     def _unreachable():
-        mod = importlib.import_module("film_suite_generation.comfyui_client")
+        mod = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
         return mod.ComfyClientError("ComfyUI unreachable: refused", reason_code="unreachable")
 
 

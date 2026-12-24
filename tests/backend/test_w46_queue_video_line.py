@@ -14,6 +14,7 @@ import unittest
 from unittest import mock
 
 import tests.backend.test_routes as routes_tests
+from tests.backend.helpers import own_name
 
 _BASE_SETUP = routes_tests.ComfyLifecycleRouteTests.setUp
 _Base = routes_tests.ComfyLifecycleRouteTests
@@ -40,7 +41,7 @@ class LineFixture(unittest.TestCase):
 
     def setUp(self) -> None:
         self._generation_before = {name: module for name, module in sys.modules.items()
-                                   if name == "film_suite_generation" or name.startswith("film_suite_generation.")}
+                                   if name == own_name("film_suite_generation") or name.startswith(own_name("film_suite_generation") + ".")}
         _BASE_SETUP(self)
         self.addCleanup(self.api._vq_stop)  # no starter of this test outlives it (runs before the store is reset)
         self.api._vq_stop()

@@ -83,7 +83,7 @@ def _vq_run_step() -> bool:
             box["more"] = _vq_loop_run(_vq_step())
         except BaseException as exc:  # noqa: BLE001 - handed back to the starter
             box["error"] = exc
-    helper = threading.Thread(target=run, name="fs-video-line-step", daemon=True)
+    helper = threading.Thread(target=_profile_context().run, args=(run,), name="fs-video-line-step", daemon=True)
     helper.start()
     deadline = time.monotonic() + float(_VQ_STEP_HARD_SECONDS)
     look = time.monotonic() + 1.0

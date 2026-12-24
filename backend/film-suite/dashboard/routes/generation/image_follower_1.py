@@ -3,19 +3,20 @@ from __future__ import annotations
 
 import sqlite3
 
-from film_suite_generation import comfy_endpoint as _image_follow_endpoint
+_image_follow_endpoint = importlib.import_module(_GENERATION_PACKAGE_NAME + ".comfy_endpoint")
 
 _IMAGE_FOLLOW_STATES = {"queued", "running", "ready", "ingested"}
 _IMAGE_FOLLOW_SECONDS = 8.0
+# One follower per plugin copy, kept across its reloads. Each copy follows the ledger of its own profile: one state for
+# the process let the follower of one profile end the other's, whose finished pictures then waited until somebody asked.
 _IMAGE_FOLLOW = vars(sys.modules.setdefault("_film_suite_image_follower", type(sys)("_film_suite_image_follower"))).setdefault(
-    "state", SimpleNamespace(lock=threading.Lock(), thread=None, stop=None, beat=0.0, wake=set(), home=None))
+    _lazy_module.own_name("state"), SimpleNamespace(lock=threading.Lock(), thread=None, stop=None, beat=0.0, wake=set(), home=None))
 
 
 def _image_follow_scopes(*, detail: bool = False) -> list:
-    from film_suite_generation.open_takes import picture_scopes
-
+    open_takes = importlib.import_module(_GENERATION_PACKAGE_NAME + ".open_takes")
     home = _active_hermes_home()
-    return picture_scopes(state_root(home / "plugin-data"), detail=detail) if home is not None else []
+    return open_takes.picture_scopes(state_root(home / "plugin-data"), detail=detail) if home is not None else []
 
 
 def _image_follow_services(scope: str) -> tuple[Any, Any, Any]:
@@ -106,12 +107,7 @@ def _image_follow_start(*, startup: bool = False, scope: str | None = None) -> N
             state.stop.set()
         stop = threading.Event()
         state.stop, state.beat, state.home = stop, time.monotonic(), home
-        # Background work needs the profile, not the authority of the request that woke it.
-        context = contextvars.Context()
-        setter = getattr(sys.modules.get("hermes_constants"), "set_hermes_home_override", None)
-        if setter is not None:
-            context.run(setter, home)
-        state.thread = threading.Thread(target=context.run, args=(_image_follow_loop, stop, home),
+        state.thread = threading.Thread(target=_profile_context().run, args=(_image_follow_loop, stop, home),
                                         name="fs-image-follower", daemon=True)
         state.thread.start()
 

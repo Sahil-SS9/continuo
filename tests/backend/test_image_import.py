@@ -30,6 +30,7 @@ from PIL import Image, ImageCms
 
 from tests.backend.p5_prj_roots_fixture import approve_for_test
 from tests.backend.test_image_edit import OP_SCHEMA, SCOPE, Modules
+from tests.backend.helpers import own_name
 
 
 def _import_module(api):
@@ -92,7 +93,7 @@ class ImportRouteTests(unittest.IsolatedAsyncioTestCase):
         self.home = base / "home"
         self.approved = base / "approved"; self.approved.mkdir()
         self.outside = base / "outside"; self.outside.mkdir()
-        self.composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
+        self.composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
         self.patches = [mock.patch.object(self.api, "_active_hermes_home", return_value=self.home),
                         mock.patch.object(self.composition, "_active_hermes_home", return_value=self.home)]
         for p in self.patches:

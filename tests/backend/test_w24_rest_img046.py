@@ -13,11 +13,12 @@ from tests.backend import test_jobs_list_route as base
 import importlib
 
 from tests.backend.test_image_edit import Modules
+from tests.backend.helpers import own_name
 
 
 def _gen(name):
     Modules.load()  # the plugin api registers the generation package as film_suite_generation
-    return importlib.import_module("film_suite_generation." + name)
+    return importlib.import_module(own_name("film_suite_generation") + "." + name)
 
 
 OOM_ENTRY = {"status": {"status_str": "error", "completed": False, "messages": [

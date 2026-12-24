@@ -29,6 +29,10 @@ _win_io_spec = _win_io_import.spec_from_file_location("film_suite_private_operat
 _win_io = _win_io_import.module_from_spec(_win_io_spec)
 _win_io_spec.loader.exec_module(_win_io)
 from typing import Any, Callable
+import importlib
+_lazy_module_spec = importlib.util.spec_from_file_location("film_suite_lazy_module", Path(__file__).resolve().parents[1] / "lazy_module.py")
+_lazy_module = importlib.util.module_from_spec(_lazy_module_spec)
+_lazy_module_spec.loader.exec_module(_lazy_module)
 
 try:
     from hermes_constants import get_hermes_home
@@ -40,7 +44,9 @@ except ImportError:  # pragma: no cover - repository tests install Hermes' root
 # loader registers before ``studio_core``; import it through that documented
 # synthetic name to keep the package boundary acyclic (studio_core never
 # imports the generation *package object*, only this leaf pair of value types).
-from film_suite_generation.bounded_download import DownloadDigest, DownloadError, ExclusiveSink
+_bounded_download = importlib.import_module(_lazy_module.own_name("film_suite_generation") + ".bounded_download")
+DownloadDigest, DownloadError, ExclusiveSink = (
+    _bounded_download.DownloadDigest, _bounded_download.DownloadError, _bounded_download.ExclusiveSink)
 from . import path_boundary as _path_boundary
 from .path_boundary import (
     NamedProjectLock,

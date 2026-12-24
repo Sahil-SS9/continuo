@@ -27,7 +27,7 @@ from fastapi import FastAPI
 from PIL import Image
 from websockets.asyncio.server import serve
 
-from tests.backend.helpers import load_repository_plugin_api, repository_root
+from tests.backend.helpers import load_repository_plugin_api, repository_root, own_name
 
 SCHEMA = "studio.image-producer-operation/1"
 SCRATCH = "film_owner:scratch"
@@ -280,8 +280,8 @@ class PreviewRouteTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         home = Path(tmp.name) / "hermes-home"
-        composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
-        adapter_module = importlib.import_module("film_suite_generation.krea2_create_adapter")
+        composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
+        adapter_module = importlib.import_module(own_name("film_suite_generation") + ".krea2_create_adapter")
         for target, name in ((self.api, "_active_hermes_home"), (composition, "_active_hermes_home")):
             patch = mock.patch.object(target, name, return_value=home)
             patch.start(); self.addCleanup(patch.stop)

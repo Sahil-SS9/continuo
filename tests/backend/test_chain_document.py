@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 from tests.backend.test_agent_route_tools import load_tools
 
 REF = "minimax-h3-references-v1"
@@ -45,7 +45,7 @@ def grey_of(path: str) -> float:
 def env(tmp_path):
     api = load_repository_plugin_api()
     home = tmp_path / "home"
-    composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
+    composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
     approved = tmp_path / "approved"
     approved.mkdir()
     directory = tmp_path / "project"

@@ -29,7 +29,7 @@ def _load_h3_megapixels():
     from pathlib import Path as _Path
 
     path = _Path(__file__).with_name("h3_megapixels.py")
-    name = "film_suite_h3_megapixels_" + _hashlib.sha256(str(path).encode("utf-8")).hexdigest()[:12]
+    name = "film_suite_h3_megapixels_" + _hashlib.sha256(str(path).encode("utf-8") + path.read_bytes()).hexdigest()[:12]
     module = _sys.modules.get(name)
     if module is None:
         spec = _importlib_util.spec_from_file_location(name, path)

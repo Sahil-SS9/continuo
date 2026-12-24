@@ -164,7 +164,7 @@ def _vq_run(coroutine: Any, timeout: float | None = None) -> Any:
             box["result"] = asyncio.run(coroutine)
         except BaseException as exc:  # noqa: BLE001 - handed back to the caller's thread
             box["error"] = exc
-    thread = threading.Thread(target=run, name="fs-video-line-settle", daemon=True)
+    thread = threading.Thread(target=_profile_context().run, args=(run,), name="fs-video-line-settle", daemon=True)
     thread.start()
     thread.join(timeout)
     if thread.is_alive():

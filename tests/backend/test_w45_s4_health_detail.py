@@ -12,7 +12,7 @@ from unittest import mock
 
 import pytest
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 
 
 class Stats:
@@ -52,7 +52,7 @@ def test_unreported_versions_are_named_with_what_is_listed(api):
 
 
 def test_an_unlisted_version_on_an_exact_policy_is_named(api):
-    policy = importlib.import_module("film_suite_generation.runtime_policy")
+    policy = importlib.import_module(own_name("film_suite_generation") + ".runtime_policy")
     manifest = {"id": "x-target", "runtime_compatibility": {"policy": policy.EXACT_TESTED, "comfyui_versions": ["0.41.0"],
                                                             "frontend_versions": ["1.28.6"], "workflow_templates_versions": ["0.1.95"]}}
     stats = {"system": {"comfyui_version": "0.45.0", "required_frontend_version": "1.28.6",
@@ -66,7 +66,7 @@ def test_video_targets_answer_after_the_generation_package_was_unloaded(api):
     """The base's GenerationCatalogHealthRouteTests failed with ModuleNotFoundError film_suite_generation: the image
     readiness import of /generation/health ran before the video registry and needed the package loaded."""
     import sys
-    for name in [n for n in sys.modules if n == "film_suite_generation" or n.startswith("film_suite_generation.")]:
+    for name in [n for n in sys.modules if n == own_name("film_suite_generation") or n.startswith(own_name("film_suite_generation") + ".")]:
         sys.modules.pop(name)
     out = health(api, Stats({"comfyui_version": "0.45.0"}))
     assert out["state"] == "unverified_runtime" and out.get("reason"), out

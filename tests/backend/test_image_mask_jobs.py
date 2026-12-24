@@ -27,7 +27,7 @@ import httpx
 from fastapi import FastAPI
 from PIL import Image
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 
 SCHEMA = "studio.image-producer-operation/1"
 SCRATCH = "film_owner:scratch"
@@ -78,7 +78,7 @@ class FakeComfy:
         self.fail_with = ""
 
     def _unreachable(self):
-        mod = importlib.import_module("film_suite_generation.comfyui_client")
+        mod = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
         return mod.ComfyClientError("ComfyUI unreachable: refused", reason_code="unreachable")
 
     async def object_info(self, name):
@@ -207,9 +207,9 @@ class MaskRouteTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         base = Path(tmp.name)
         home = base / "hermes-home"
-        composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
-        adapter_module = importlib.import_module("film_suite_generation.krea2_create_adapter")
-        client_module = importlib.import_module("film_suite_generation.comfyui_client")
+        composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
+        adapter_module = importlib.import_module(own_name("film_suite_generation") + ".krea2_create_adapter")
+        client_module = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
         for target, name in ((self.api, "_active_hermes_home"), (composition, "_active_hermes_home")):
             patch = mock.patch.object(target, name, return_value=home)
             patch.start(); self.addCleanup(patch.stop)

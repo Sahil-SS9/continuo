@@ -14,7 +14,7 @@ from unittest import mock
 import httpx
 from fastapi import FastAPI
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -1402,9 +1402,9 @@ class MusicRouteTests(unittest.TestCase):
         path = _ROOT / "backend" / "film-suite" / "dashboard" / "plugin_api.py"
         synthetic_prefixes = {
             module_name,
-            "film_suite_generation",
-            "film_suite_studio_core",
-            "film_suite_music_core",
+            own_name("film_suite_generation"),
+            own_name("film_suite_studio_core"),
+            own_name("film_suite_music_core"),
         }
         previous_modules = {
             name: module

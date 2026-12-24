@@ -12,10 +12,11 @@ from unittest import mock
 import pytest
 
 from tests.backend.test_timeline_qc import FFMPEG, FFPROBE, _make, env  # noqa: F401
+from tests.backend.helpers import own_name
 
 
 def _engine(sync: dict):
-    module = types.ModuleType("film_suite_scene_engine")
+    module = types.ModuleType(own_name("film_suite_scene_engine"))
     module.locate = lambda: object()
     module.run = lambda path, parts=(): {"ok": True, "parts": {"sync": sync}}
     return module
@@ -37,7 +38,7 @@ def test_no_speech_evidence_no_av_offset(env, case):  # noqa: F811
         "no_face": {"available": False},
     }[case]
     qc = _qc_module(env["api"])
-    with mock.patch.dict(sys.modules, {"film_suite_scene_engine": _engine(sync)}):
+    with mock.patch.dict(sys.modules, {own_name("film_suite_scene_engine"): _engine(sync)}):
         out = qc.check_file(env["files"]["clean"], ffmpeg=FFMPEG, ffprobe=FFPROBE)
     assert [f for f in out["findings"] if f["code"] == "av_offset"] == [], out["findings"]
     assert out["offset"]["frames"] == 0
@@ -45,7 +46,7 @@ def test_no_speech_evidence_no_av_offset(env, case):  # noqa: F811
 
 def test_speech_with_confidence_still_reports(env):  # noqa: F811
     qc = _qc_module(env["api"])
-    with mock.patch.dict(sys.modules, {"film_suite_scene_engine": _engine(SPEECH)}):
+    with mock.patch.dict(sys.modules, {own_name("film_suite_scene_engine"): _engine(SPEECH)}):
         out = qc.check_file(env["files"]["clean"], ffmpeg=FFMPEG, ffprobe=FFPROBE)
     found = [f for f in out["findings"] if f["code"] == "av_offset"]
     assert len(found) == 1 and found[0]["source"] == "scene_engine" and found[0]["frames"] == 8

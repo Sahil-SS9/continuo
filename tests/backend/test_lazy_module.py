@@ -7,6 +7,7 @@ from pathlib import Path
 from threading import Event
 
 import pytest
+from tests.backend.helpers import own_name
 
 DASHBOARD = Path(__file__).resolve().parents[2] / "backend" / "film-suite" / "dashboard"
 
@@ -34,7 +35,7 @@ def _take_owner_loader():
 
 @pytest.mark.parametrize("fail", [False, True])
 def test_first_take_owner_calls_share_the_load_and_its_outcome(monkeypatch, fail):
-    name = "film_suite_take_owner"
+    plain, name = "film_suite_take_owner", own_name("film_suite_take_owner")
     monkeypatch.delitem(sys.modules, name, raising=False)
     load = _take_owner_loader()
     entered, release, calling = Event(), Event(), Event()
@@ -56,7 +57,7 @@ def test_first_take_owner_calls_share_the_load_and_its_outcome(monkeypatch, fail
             module.process_token = object()
 
     def spec_for(module_name, path):
-        if module_name == name:
+        if module_name == plain:
             return real_spec(module_name, path, loader=Loader())
         return real_spec(module_name, path)
 
@@ -94,7 +95,7 @@ def test_first_take_owner_calls_share_the_load_and_its_outcome(monkeypatch, fail
 
 
 def test_recursive_take_owner_load_can_see_its_own_module(monkeypatch):
-    name = "film_suite_take_owner"
+    plain, name = "film_suite_take_owner", own_name("film_suite_take_owner")
     monkeypatch.delitem(sys.modules, name, raising=False)
     load = _take_owner_loader()
     real_spec = importlib.util.spec_from_file_location
@@ -177,7 +178,7 @@ def test_queued_imports_keep_dependency_and_source_identity(monkeypatch, same_na
             assert module_a.b is module_b
     finally:
         for name in {name_a, name_b}:
-            sys.modules.pop(name, None)
+            sys.modules.pop(own_name(name), None)
 
 
 # Already serialized, or run only while composing the facade. Keep exemptions

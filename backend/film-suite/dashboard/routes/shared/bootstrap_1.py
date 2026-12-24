@@ -41,7 +41,7 @@ if os.name == "nt":
     _WAIT_FAILED = 0xFFFFFFFF
 
 _MUSIC_ANALYSIS_PATH = Path(__file__).with_name("music_analysis.py")
-_MUSIC_SPEC = importlib.util.spec_from_file_location("film_suite_music_analysis", _MUSIC_ANALYSIS_PATH)
+_MUSIC_SPEC = importlib.util.spec_from_file_location(_lazy_module.own_name("film_suite_music_analysis"), _MUSIC_ANALYSIS_PATH)
 if _MUSIC_SPEC is None or _MUSIC_SPEC.loader is None:
     raise RuntimeError("The local music analysis engine is unavailable.")
 music_analysis: Any | None = None
@@ -83,9 +83,9 @@ def _load_music_analysis() -> Any:
         _MUSIC_LOAD_LOCK.release()
 
 
-_GENERATION_PACKAGE_NAME = "film_suite_generation"
-_STUDIO_CORE_PACKAGE_NAME = "film_suite_studio_core"
-_MUSIC_CORE_PACKAGE_NAME = "film_suite_music_core"
+_GENERATION_PACKAGE_NAME = _lazy_module.own_name("film_suite_generation")
+_STUDIO_CORE_PACKAGE_NAME = _lazy_module.own_name("film_suite_studio_core")
+_MUSIC_CORE_PACKAGE_NAME = _lazy_module.own_name("film_suite_music_core")
 _PACKAGE_LOAD_LOCK = _thread.RLock()
 
 
@@ -247,7 +247,7 @@ _bounded_download_module: Any = None
 def _load_private_operations_module() -> Any:
     """Load ``studio_core.private_operations`` with temporary dependency registration.
 
-    The module resolves ``film_suite_generation.bounded_download`` and the
+    The module resolves this copy's ``bounded_download`` of the generation package and the
     ``studio_core.path_boundary`` sibling during exec.  Both parent packages are
     already registered, so register only the private-operations submodule for the
     duration of ``exec_module`` (its frozen dataclass needs

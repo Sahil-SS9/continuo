@@ -188,7 +188,7 @@ def test_tool_preserves_backend_errors_and_pending_states(api, status, data):
 
 def test_backend_reuse_prefers_mounted_host_over_earlier_cli_facade(api):
     tools = load_tools()
-    host_api = SimpleNamespace(__file__=api.__file__, router=api.router)
+    host_api = SimpleNamespace(__file__=api.__file__, router=api.router, _lazy_module=api._lazy_module)
     with mock.patch.dict(sys.modules, {"hermes_dashboard_plugin_film-suite": host_api}):
         assert tools.backend_api() is host_api
 

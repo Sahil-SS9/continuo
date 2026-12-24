@@ -20,6 +20,7 @@ import pytest
 
 from tests.backend.test_song_map import _by_id, _install_fake, api, env  # noqa: F401 - fixtures
 from tests.backend.test_w18_amap_words import SUNG
+from tests.backend.helpers import own_name
 
 FIXTURE = Path(__file__).parent / "fixtures" / "song_map" / "song-b-install121.json"
 TID = "faster-whisper-1.2.1/large-v3/cpu-int8"
@@ -29,7 +30,7 @@ TID = "faster-whisper-1.2.1/large-v3/cpu-int8"
 def old(api, env):  # noqa: F811
     """The install-121 map stored for env.song under the installed (fake) engine, and a gate on the recognizer."""
     _install_fake(env.edir)
-    sm = sys.modules["film_suite_song_map"]
+    sm = sys.modules[own_name("film_suite_song_map")]
     _rec, engine_sha = sm.locate()
     digest = sm.sha256_file(env.song)
     data = json.loads(FIXTURE.read_text(encoding="utf-8"))
@@ -93,7 +94,7 @@ def test_read_of_an_old_map_starts_one_words_job_and_then_answers_the_words(env,
     for tid in ("sections", "kick", "snare", "hat", "melody"):            # measured tracks stay as stored
         assert _by_id(done["map"])[tid]["data"] == _by_id(old["data"])[tid]["data"], tid
     stored = json.loads(old["target"].read_text(encoding="utf-8"))
-    assert stored["words_transcriber"] == f"{TID}/" + sys.modules["film_suite_song_map"].LINES_RULE
+    assert stored["words_transcriber"] == f"{TID}/" + sys.modules[own_name("film_suite_song_map")].LINES_RULE
     again = _read(env)                                                      # migrated once: no further job
     assert again["job"] is None and len(old["calls"]) == 1
 

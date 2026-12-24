@@ -18,7 +18,7 @@ from unittest import mock
 import pytest
 from fastapi import FastAPI
 
-from tests.backend.helpers import hermes_agent_root, load_repository_plugin_api, repository_root
+from tests.backend.helpers import hermes_agent_root, load_repository_plugin_api, repository_root, own_name
 from tests.backend.test_w46_queue_video_line import LineFixture, _entry
 
 PLUGIN = repository_root() / "backend" / "film-suite"
@@ -105,9 +105,9 @@ def test_the_first_tool_call_loads_the_backend_once_for_every_tool(tmp_path):
 before = facades()
 importlib.util.module_from_spec = counting
 got = together(route=lambda: projects(ctx), other=lambda: agent._route_api().__name__)
-print(json.dumps({"before": before, "after": facades(), "got": got, "loads": loads.count("film_suite_agent_backend_api")}))
+print(json.dumps({"before": before, "after": facades(), "got": got, "loads": loads.count(agent._route_tools()._BACKEND_NAME)}))
 ''', tmp_path, hermes=True)
-    name = "film_suite_agent_backend_api"
+    name = own_name("film_suite_agent_backend_api")
     assert seen == {"before": [], "after": [name], "got": {"route": True, "other": name}, "loads": 1}
 
 
@@ -118,7 +118,7 @@ second, other = load("fresh_film_suite_again", plugin / "__init__.py"), Context(
 second.register(other)
 importlib.util.module_from_spec = counting
 got = together(first=lambda: projects(ctx), second=lambda: projects(other))
-print(json.dumps({"got": got, "loads": loads.count("film_suite_agent_backend_api")}))
+print(json.dumps({"got": got, "loads": loads.count(agent._route_tools()._BACKEND_NAME)}))
 ''', tmp_path, hermes=True)
     assert seen == {"got": {"first": True, "second": True}, "loads": 1}
 
@@ -201,7 +201,7 @@ def test_a_backend_that_does_not_load_names_the_error_and_its_place_in_the_log(t
         tools.backend_api()
     assert "backend load ImportError plugin_api.py:1" in caplog.text
     assert "no such package here" not in caplog.text  # as for a tool's failure: never the exception's own text
-    assert "film_suite_agent_backend_api" not in sys.modules
+    assert own_name("film_suite_agent_backend_api") not in sys.modules
 
 
 # --- A take a restart left ---------------------------------------------------------------------------------------------

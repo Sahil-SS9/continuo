@@ -21,7 +21,7 @@ from unittest import mock
 import httpx
 from fastapi import FastAPI
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 
 SCHEMA = "studio.image-producer-operation/1"
 KREA2_FILES = {"diffusion_model": ("diffusion_models", ["krea2_turbo_int8_convrot.safetensors", "krea2_raw_int8_convrot.safetensors"]),
@@ -35,7 +35,7 @@ class EngineOnAnotherComputerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.api = load_repository_plugin_api()
-        cls.spec = importlib.import_module("film_suite_generation.krea2_render_spec")
+        cls.spec = importlib.import_module(own_name("film_suite_generation") + ".krea2_render_spec")
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()

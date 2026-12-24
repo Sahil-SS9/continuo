@@ -16,7 +16,7 @@ from unittest import mock
 import pytest
 
 from tests.backend import test_image_edit as support
-from tests.backend.helpers import repository_root
+from tests.backend.helpers import repository_root, own_name
 
 ROOT = repository_root()
 
@@ -101,7 +101,7 @@ def test_workflow_health_names_the_refused_control_like_submit():
 
 
 def test_an_ambiguous_short_form_is_not_guessed():
-    shared = importlib.import_module("film_suite_generation.qwen_image_workflow_adapter") if "film_suite_generation" in __import__("sys").modules else None
+    shared = importlib.import_module(own_name("film_suite_generation") + ".qwen_image_workflow_adapter") if own_name("film_suite_generation") in __import__("sys").modules else None
     if shared is None:
         spec = importlib.util.spec_from_file_location("w45_alias", ROOT / "backend/film-suite/dashboard/generation/qwen_image_workflow_adapter.py")
         shared = importlib.util.module_from_spec(spec)

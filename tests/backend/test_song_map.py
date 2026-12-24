@@ -23,7 +23,7 @@ import pytest
 import soundfile as sf
 
 from tests.backend.p5_prj_roots_fixture import approve_folders
-from tests.backend.helpers import load_repository_plugin_api, repository_root
+from tests.backend.helpers import load_repository_plugin_api, repository_root, own_name
 
 ROOT = repository_root()
 SONG_MAP = ROOT / "backend" / "film-suite" / "dashboard" / "music_core" / "song_map.py"
@@ -121,8 +121,8 @@ def env(api, tmp_path, monkeypatch):
                mock.patch.object(api, "_song_map_lyrics", side_effect=lambda d, p: state["lyrics"]),
                mock.patch.object(api, "_song_map_stems", side_effect=lambda s, d, *_: dict(state["stems"])),
                # w18-amap (AUD-135): no lyrics -> the recognizer reads the vocal stem; here it hears nothing (a sine).
-               mock.patch.object(sys.modules["film_suite_song_map"], "transcriber_id", return_value="faster-whisper-test/large-v3/cpu-int8"),
-               mock.patch.object(sys.modules["film_suite_song_map"], "transcribe_vocals", return_value={"speech_s": 0.0, "segments": []})]
+               mock.patch.object(sys.modules[own_name("film_suite_song_map")], "transcriber_id", return_value="faster-whisper-test/large-v3/cpu-int8"),
+               mock.patch.object(sys.modules[own_name("film_suite_song_map")], "transcribe_vocals", return_value={"speech_s": 0.0, "segments": []})]
     for p in patches:
         p.start()
     handlers = _tools().handlers_for(api)

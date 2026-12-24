@@ -12,7 +12,7 @@ from types import ModuleType
 from unittest import mock
 
 from tests.backend.p5_prj_roots_fixture import approve_for_test
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 from tests.backend.test_p5_vid_local_only import offer_paid_targets
 
 
@@ -26,7 +26,7 @@ class SubmitPollRouteTests(unittest.TestCase):
         cls.api = load_repository_plugin_api()
 
     def setUp(self) -> None:
-        self.api_generation_package = sys.modules.get("film_suite_generation")
+        self.api_generation_package = sys.modules.get(own_name("film_suite_generation"))
         self._clear_generation_modules()
         paid = offer_paid_targets(self.api)  # lane p5-vid: kept legacy FLUX logic, on a test-only registry
         paid.start()
@@ -38,7 +38,7 @@ class SubmitPollRouteTests(unittest.TestCase):
     @staticmethod
     def _clear_generation_modules() -> None:
         for name in list(sys.modules):
-            if name == "film_suite_generation" or name.startswith("film_suite_generation."):
+            if name == own_name("film_suite_generation") or name.startswith(own_name("film_suite_generation") + "."):
                 sys.modules.pop(name, None)
 
     def _submit(self, mode: str, args: dict):
@@ -119,7 +119,7 @@ class GenerationCatalogHealthRouteTests(unittest.TestCase):
     @staticmethod
     def _clear_generation_modules() -> None:
         for name in list(sys.modules):
-            if name == "film_suite_generation" or name.startswith("film_suite_generation."):
+            if name == own_name("film_suite_generation") or name.startswith(own_name("film_suite_generation") + "."):
                 sys.modules.pop(name, None)
 
     def test_catalog_returns_schema_and_both_providers_with_public_capabilities(self) -> None:
@@ -502,7 +502,7 @@ class ComfyLifecycleRouteTests(unittest.TestCase):
         cls.api = load_repository_plugin_api()
 
     def setUp(self) -> None:
-        self.api_generation_package = sys.modules.get("film_suite_generation")
+        self.api_generation_package = sys.modules.get(own_name("film_suite_generation"))
         self._clear_generation_modules()
         self.temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp_dir.cleanup)
@@ -545,7 +545,7 @@ class ComfyLifecycleRouteTests(unittest.TestCase):
     @staticmethod
     def _clear_generation_modules() -> None:
         for name in list(sys.modules):
-            if name == "film_suite_generation" or name.startswith("film_suite_generation."):
+            if name == own_name("film_suite_generation") or name.startswith(own_name("film_suite_generation") + "."):
                 sys.modules.pop(name, None)
 
     def _reset_comfy_store(self) -> None:

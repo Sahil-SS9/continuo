@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import path_boundary
-from ..project_store import ProjectStore
+from ..project_store import ProjectStore, _lazy_module
 from .film_adoption import FilmAdoptionService
 from .film_binding_store import FilmBindingStore, FilmBindingStoreError
 from .image_catalog_contract import ImageCatalogError, build_catalog
@@ -291,13 +291,13 @@ def _strict_project_id(value: Any) -> str:
 def _generation_package_name() -> str:
     """Find the already-registered synthetic generation package.
 
-    The dashboard loader uses ``film_suite_generation`` in production, while
+    The dashboard loader uses this copy's own name in production, while
     repository tests deliberately use collision-safe package names.  Selection
     is based on the registered package path, never on an arbitrary caller
     module or a global dashboard ``sys.path`` entry.
     """
     generation_dir = Path(__file__).resolve().parents[2] / "generation"
-    stable = "film_suite_generation"
+    stable = _lazy_module.own_name("film_suite_generation")
     package_root = (__package__ or "").split(".", 1)[0]
     candidates = [stable]
     if package_root.endswith("_studio"):

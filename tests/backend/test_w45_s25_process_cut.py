@@ -11,6 +11,7 @@ import sys
 import time
 import unittest
 from unittest import mock
+from tests.backend.helpers import own_name
 
 if __name__ == '__main__':
     _temp = Path(os.environ['TEMP']).resolve()
@@ -32,9 +33,9 @@ def child(home, project, project_id, scope, job_id, provider, marker, cut):
     import httpx
     from fastapi import FastAPI
     api = load_repository_plugin_api()
-    composition = importlib.import_module('film_suite_studio_core.image_core.composition_root')
-    adapter = importlib.import_module('film_suite_generation.krea2_create_adapter')
-    clientmod = importlib.import_module('film_suite_generation.comfyui_client')
+    composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
+    adapter = importlib.import_module(own_name("film_suite_generation") + ".krea2_create_adapter")
+    clientmod = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
     def pause():
         Path(marker).write_text(cut, encoding='utf8')
         while True:

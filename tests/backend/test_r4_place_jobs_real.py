@@ -25,6 +25,7 @@ import pytest
 
 from tests.backend.test_jobs_list_route import _PACKAGE_NAME, _load_package
 from tests.backend.test_r4_place_route import B2, C2, FOREIGN, TA, TC, _apply, _read, _two_places, _v1, _video, api, env, media  # noqa: F401
+from tests.backend.helpers import own_name
 
 
 class _Ledger:
@@ -156,7 +157,7 @@ def test_reconcile_catches_a_completion_the_hook_missed(real):
 @pytest.fixture
 def pictures(real, tmp_path):
     env = real.env
-    composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
+    composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
     home = tmp_path / "image-home"
     home.mkdir()
     patches = [mock.patch.object(env.api, "_active_hermes_home", return_value=home),

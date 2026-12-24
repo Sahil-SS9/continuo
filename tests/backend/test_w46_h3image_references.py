@@ -12,7 +12,7 @@ import json
 
 import pytest
 
-from tests.backend.helpers import repository_root
+from tests.backend.helpers import repository_root, own_name
 
 ROOT = repository_root()
 GEN = ROOT / "backend/film-suite/dashboard/generation"
@@ -125,8 +125,8 @@ def test_hermes_reads_the_fact_in_its_submit_answer_with_a_reference():
             # The reference upload goes through the generation package's own urlopen; without the stand-in it would
             # open a socket to the engine's real address.
             with mock.patch.object(scene.engine, "object_info", object_info), \
-                    mock.patch.object(importlib_module("film_suite_generation.comfyui_client"), "urlopen", scene.engine.opener):
-                importlib_module("film_suite_generation.image_readiness")._CACHE.clear()
+                    mock.patch.object(importlib_module(own_name("film_suite_generation") + ".comfyui_client"), "urlopen", scene.engine.opener):
+                importlib_module(own_name("film_suite_generation") + ".image_readiness")._CACHE.clear()
                 handlers = load_tools().handlers_for(scene.api)
                 body = {"schema": "studio.image-workflow-request/1", "owner_scope": support.SCOPE, "operation_id": "imgop_" + "5" * 32,
                         "target_id": TARGET, "prompt": "The target image is <Picture 1> on a pier at dusk.",

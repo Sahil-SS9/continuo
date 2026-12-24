@@ -5,6 +5,7 @@ import asyncio
 import importlib
 import json
 from tests.backend.test_w46_h3image_create import adapter, request, ROOT, TARGET, _fixture_engine
+from tests.backend.helpers import own_name
 
 
 def test_page_tracks_only_artist_set_controls(tmp_path):
@@ -45,7 +46,7 @@ def test_hermes_gets_same_plain_refusal():
         await scene.asyncSetUp()
         try:
             with _fixture_engine(scene):
-                importlib.import_module('film_suite_generation.image_readiness')._CACHE.clear()
+                importlib.import_module(own_name("film_suite_generation") + ".image_readiness")._CACHE.clear()
                 body = {'schema': 'studio.image-workflow-request/1', 'owner_scope': support.SCOPE,
                         'operation_id': 'imgop_' + '4' * 32, 'target_id': TARGET, 'prompt': 'A boat',
                         'controls': {'steps': 2, 'switch_at': 2}, 'references': []}

@@ -33,7 +33,7 @@ from fastapi import FastAPI
 from PIL import Image
 
 from tests.backend.p5_prj_roots_fixture import approve_for_test
-from tests.backend.helpers import load_repository_plugin_api, repository_root
+from tests.backend.helpers import load_repository_plugin_api, repository_root, own_name
 
 SCHEMA = "studio.image-producer-operation/1"
 
@@ -67,9 +67,9 @@ class ExportRouteTests(unittest.TestCase):
         approve_for_test(self, self.api, tmp.name)  # lane p5-prj: the artist approved the test folder
         base = Path(tmp.name)
         self.home = base / "hermes-home"
-        composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
-        adapter_module = importlib.import_module("film_suite_generation.krea2_create_adapter")
-        client_module = importlib.import_module("film_suite_generation.comfyui_client")
+        composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
+        adapter_module = importlib.import_module(own_name("film_suite_generation") + ".krea2_create_adapter")
+        client_module = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
         for target, name in ((self.api, "_active_hermes_home"), (composition, "_active_hermes_home")):
             patch = mock.patch.object(target, name, return_value=self.home)
             patch.start(); self.addCleanup(patch.stop)

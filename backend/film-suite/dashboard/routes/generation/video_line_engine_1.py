@@ -381,10 +381,9 @@ def _vq_ended_pass() -> None:
 # is live. It starts with each tombstone written and at Hermes' start. An engine that does not answer: it sleeps the
 # same interval and looks again (never a tight loop). An unreadable tombstone store keeps it looking.
 def _vq_tomb_watch_state() -> dict[str, Any]:
+    """The watcher of this plugin copy (kept across its reloads): the ledger it looks at is the one of its profile."""
     holder = sys.modules.setdefault("_film_suite_video_line_state", type(sys)("_film_suite_video_line_state"))
-    if not hasattr(holder, "tomb_watch"):
-        holder.tomb_watch = {"lock": threading.Lock(), "thread": None, "halt": False}
-    return holder.tomb_watch
+    return vars(holder).setdefault(_lazy_module.own_name("tomb_watch"), {"lock": threading.Lock(), "thread": None, "halt": False})
 
 
 def _vq_tomb_watcher() -> Any:
@@ -404,7 +403,7 @@ def _vq_tomb_watch_start() -> None:
         with state["lock"]:
             if state["halt"] or (_vq_tomb_watcher() is not None and state.get("store") is store):
                 return
-            thread = threading.Thread(target=_vq_tomb_watch, args=(store,), name="fs-video-tombs", daemon=True)
+            thread = threading.Thread(target=_profile_context().run, args=(_vq_tomb_watch, store), name="fs-video-tombs", daemon=True)
             state["thread"], state["store"] = thread, store
             thread.start()
     except Exception:  # noqa: BLE001 - the starter, /poll, the Jobs list and a start still look
@@ -499,11 +498,10 @@ _VT_ASKING = contextvars.ContextVar("film_suite_take_watcher_poll", default=None
 
 
 def _vt_state() -> dict[str, Any]:
+    """The take watcher of this plugin copy, like the tombstone watcher: another copy follows another ledger."""
     holder = sys.modules.setdefault("_film_suite_video_line_state", type(sys)("_film_suite_video_line_state"))
-    if not hasattr(holder, "take_watch"):
-        holder.take_watch = {"lock": threading.Lock(), "thread": None, "store": None, "beat": 0.0, "halt": False,
-                             "looks": {}, "misses": {}}
-    return holder.take_watch
+    return vars(holder).setdefault(_lazy_module.own_name("take_watch"), {
+        "lock": threading.Lock(), "thread": None, "store": None, "beat": 0.0, "halt": False, "looks": {}, "misses": {}})
 
 
 def _vt_looked(studio_job_id: str) -> None:
@@ -560,7 +558,7 @@ def _vt_watch_start() -> None:
             if _vt_watcher() is not None and state["store"] is store and fresh:
                 state["wake"] = True
                 return
-            thread = threading.Thread(target=_vt_watch, args=(store,), name="fs-video-takes", daemon=True)
+            thread = threading.Thread(target=_profile_context().run, args=(_vt_watch, store), name="fs-video-takes", daemon=True)
             state["thread"], state["store"], state["beat"] = thread, store, time.monotonic()
             thread.start()
     except Exception:  # noqa: BLE001 - the page and Hermes still poll

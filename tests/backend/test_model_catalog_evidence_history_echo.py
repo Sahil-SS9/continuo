@@ -17,7 +17,7 @@ import pytest
 
 from tests.backend import test_image_catalog_workflow as workflow_routes
 from tests.backend import test_image_edit as support
-from tests.backend.helpers import repository_root
+from tests.backend.helpers import repository_root, own_name
 
 GEN = repository_root() / "backend/film-suite/dashboard/generation"
 
@@ -61,7 +61,7 @@ def test_runtime_owns_a_server_echoed_queue_or_history_item():
     import importlib
     from tests.backend.helpers import load_repository_plugin_api
     load_repository_plugin_api()
-    module = importlib.import_module("film_suite_generation.image_workflow_runtime")
+    module = importlib.import_module(own_name("film_suite_generation") + ".image_workflow_runtime")
     body = {"prompt": {"1": {"class_type": "X", "inputs": {}}}, "client_id": "c",
             "extra_data": {"studio": {"image_producer_job_id": "imgjob_" + "a" * 32}}}
     owned = module.ImageWorkflowRuntime._owned

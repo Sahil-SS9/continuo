@@ -35,7 +35,7 @@ import numpy as np
 from fastapi import FastAPI
 from PIL import Image
 
-from tests.backend.helpers import load_repository_plugin_api, repository_root
+from tests.backend.helpers import load_repository_plugin_api, repository_root, own_name
 
 SCOPE = "film_owner:scratch"
 OP_SCHEMA = "studio.image-producer-operation/1"
@@ -69,7 +69,7 @@ class Modules:
     def load(cls):
         # Test files that isolate the generation package take it out of sys.modules. The tests here import it by name,
         # so a kept API is only good while its package is still registered (whichever files ran before).
-        if cls.api is None or "film_suite_generation" not in sys.modules:
+        if cls.api is None or own_name("film_suite_generation") not in sys.modules:
             cls.api = load_repository_plugin_api()
         return cls.api
 
@@ -574,7 +574,7 @@ class FakeEngine:
         self.tiny = True
 
     def _unreachable(self):
-        mod = importlib.import_module("film_suite_generation.comfyui_client")
+        mod = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
         return mod.ComfyClientError("ComfyUI unreachable: refused", reason_code="unreachable")
 
     async def object_info(self, name):
@@ -812,9 +812,9 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
         self.api = Modules.load()
         self.tmp = tempfile.TemporaryDirectory()
         home = Path(self.tmp.name) / "home"
-        self.composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
-        krea = importlib.import_module("film_suite_generation.krea2_create_adapter")
-        client_module = importlib.import_module("film_suite_generation.comfyui_client")
+        self.composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
+        krea = importlib.import_module(own_name("film_suite_generation") + ".krea2_create_adapter")
+        client_module = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
         self.engine = FakeEngine()
         self.apple = _picture(1024, 1024)
         apple_png = _png_rgb(self.apple)

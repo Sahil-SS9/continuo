@@ -21,6 +21,7 @@ from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 
 from tests.backend import test_image_export as export_tests
+from tests.backend.helpers import own_name
 
 KEY = "studio.image-recipe"
 PROMPT = "a lighthouse, café — Grün"
@@ -59,7 +60,7 @@ class PictureRecipeInFileTests(unittest.TestCase):
     def setUp(self) -> None:
         self.posted: list[dict] = []
         test = self
-        client_module = importlib.import_module("film_suite_generation.comfyui_client")
+        client_module = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
 
         async def fake_request(client_self, method, path, *, body=None, **kwargs):
             if method == "POST" and path == "/prompt":
@@ -68,7 +69,7 @@ class PictureRecipeInFileTests(unittest.TestCase):
             return {}
 
         # The export test's project and picture, with its submit left real: only the engine's HTTP is replaced.
-        adapter = importlib.import_module("film_suite_generation.krea2_create_adapter").Krea2CreateAdapter
+        adapter = importlib.import_module(own_name("film_suite_generation") + ".krea2_create_adapter").Krea2CreateAdapter
         real_submit = adapter.submit
         real_patch = mock.patch.object
         original_setup = export_tests.ExportRouteTests.setUp
@@ -130,7 +131,7 @@ class PictureRecipeInFileTests(unittest.TestCase):
         name = self.api._image_keep_to_output(self.scope, self.job, data)
         kept = next(self.project_dir.rglob(name)).read_bytes()
         self.assertEqual(kept, data)
-        read = importlib.import_module("film_suite_generation.image_export").read_recipe(kept)
+        read = importlib.import_module(own_name("film_suite_generation") + ".image_export").read_recipe(kept)
         self.assertEqual(read["recipe"]["prompt"], PROMPT)
 
     def test_png_export_keeps_the_graph_and_the_pixels(self) -> None:
@@ -150,9 +151,9 @@ class PictureRecipeInFileTests(unittest.TestCase):
 class SendingTests(unittest.TestCase):
     def setUp(self) -> None:
         export_tests.load_repository_plugin_api()
-        self.client_module = importlib.import_module("film_suite_generation.comfyui_client")
-        self.endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
-        self.exporter = importlib.import_module("film_suite_generation.image_export")
+        self.client_module = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
+        self.endpoint = importlib.import_module(own_name("film_suite_generation") + ".comfy_endpoint")
+        self.exporter = importlib.import_module(own_name("film_suite_generation") + ".image_export")
 
     def test_only_a_submit_inside_the_scope_carries_the_text(self) -> None:
         posted: list[dict] = []

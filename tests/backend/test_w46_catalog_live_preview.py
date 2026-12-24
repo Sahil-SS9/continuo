@@ -21,7 +21,7 @@ from PIL import Image
 from tests.backend import test_comfyui_preview as preview_tests
 from tests.backend import test_image_catalog_workflow as workflow_routes
 from tests.backend import test_image_edit as support
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 
 
 def _status(scene, job_id):
@@ -61,7 +61,7 @@ def test_a_catalog_job_is_submitted_under_the_preview_reader_with_latent2rgb():
 def test_the_compared_body_is_unchanged_so_old_and_new_jobs_both_poll_ready():
     """The recover/poll body is the 1.1.x body byte for byte; only the submit call carries the preview keys."""
     load_repository_plugin_api()
-    runtime = importlib.import_module("film_suite_generation.image_workflow_runtime")
+    runtime = importlib.import_module(own_name("film_suite_generation") + ".image_workflow_runtime")
 
     async def run(scene):
         body = workflow_routes.workflow_body()

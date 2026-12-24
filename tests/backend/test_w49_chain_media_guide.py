@@ -14,7 +14,7 @@ from unittest import mock
 
 import pytest
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 from tests.backend.test_agent_route_tools import load_tools
 from tests.backend.test_chain_document import REF, STEP_ARGS, grey_clip
 
@@ -24,7 +24,7 @@ def bare(tmp_path):
     """A project made with no approved folder at all, its media/ holding a 130-frame clip."""
     api = load_repository_plugin_api()
     home = tmp_path / "home"
-    composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
+    composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
     directory = tmp_path / "project"
     directory.mkdir()
     patches = [mock.patch.object(api, "_active_hermes_home", return_value=home),

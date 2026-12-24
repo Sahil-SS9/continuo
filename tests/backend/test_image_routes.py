@@ -14,7 +14,7 @@ from unittest import mock
 import httpx
 from fastapi import FastAPI
 
-from tests.backend.helpers import load_repository_plugin_api, repository_root
+from tests.backend.helpers import load_repository_plugin_api, repository_root, own_name
 
 
 _PROJECT_ID = "prj_99999999999999999999999999999999"
@@ -851,7 +851,7 @@ class ImageRouteTests(unittest.TestCase):
 
     def test_http_caller_scope_failure_is_finite_and_does_not_touch_project(self) -> None:
         composition = __import__(
-            "film_suite_studio_core.image_core.caller_scope",
+            own_name("film_suite_studio_core") + ".image_core.caller_scope",
             fromlist=["ImageFilmCallerScopeError"],
         )
         self.caller_scope_patch.stop()
@@ -928,7 +928,7 @@ class ImageRouteTests(unittest.TestCase):
 
     def test_film_inspect_maps_project_scope_failure_to_finite_project_error(self) -> None:
         composition = __import__(
-            "film_suite_studio_core.image_core.composition_root",
+            own_name("film_suite_studio_core") + ".image_core.composition_root",
             fromlist=["ImageFilmCompositionError"],
         )
 
@@ -970,7 +970,7 @@ class RealImageFilmRouteTests(unittest.TestCase):
         self.project_directory = self.base / "project"
         self.project_directory.mkdir()
         self.composition = importlib.import_module(
-            "film_suite_studio_core.image_core.composition_root"
+            own_name("film_suite_studio_core") + ".image_core.composition_root"
         )
         self.api_home_patch = mock.patch.object(
             self.api,

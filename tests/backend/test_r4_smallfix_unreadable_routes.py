@@ -16,7 +16,7 @@ from unittest import mock
 
 import pytest
 
-from tests.backend.helpers import repository_root
+from tests.backend.helpers import repository_root, own_name
 from tests.backend.test_r4_place_jobs_real import pictures, real  # noqa: F401
 from tests.backend.test_r4_place_route import api, env, media  # noqa: F401
 
@@ -47,7 +47,7 @@ def unreadable(real, pictures):
     forgotten = {target: {pin for pin in pins if pin[0] != OLD_PIN} for target, pins in history.items()}
     root = api._IMAGE_FILM_ROOT
     root.close()  # the app stops; it starts again with a pin history that no longer names the job's pin
-    composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
+    composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
     with mock.patch.object(workflow, "pin_history", lambda: forgotten):
         reopened = composition.ImageFilmCompositionRoot.open()  # issue #44: this raised image_film_unavailable
         with mock.patch.object(api, "_IMAGE_FILM_ROOT", reopened):

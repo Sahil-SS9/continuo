@@ -21,7 +21,7 @@ from unittest import mock
 
 import pytest
 
-from tests.backend.helpers import repository_root
+from tests.backend.helpers import repository_root, own_name
 
 ROOT = repository_root()
 GEN = ROOT / "backend/film-suite/dashboard/generation"
@@ -279,7 +279,7 @@ def test_hermes_lists_and_submits_it_through_its_tools(tmp_path, monkeypatch):
         await scene.asyncSetUp()
         try:
             with _fixture_engine(scene):
-                importlib.import_module("film_suite_generation.image_readiness")._CACHE.clear()
+                importlib.import_module(own_name("film_suite_generation") + ".image_readiness")._CACHE.clear()
                 handlers = load_tools().handlers_for(scene.api)
                 catalog = json.loads(await handlers["continuo_models_catalog"]({}))
                 assert catalog["ok"], catalog

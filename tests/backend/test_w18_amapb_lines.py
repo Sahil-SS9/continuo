@@ -13,6 +13,7 @@ import sys
 from unittest import mock
 
 from tests.backend.test_song_map import SONG_MAP, _by_id, _install_fake, api, env  # noqa: F401 - fixtures
+from tests.backend.helpers import own_name
 
 # song B, one list per recognizer segment: (word, start s, end s).
 SONG_B = [
@@ -96,7 +97,7 @@ def test_a_line_over_8_s_splits_at_its_longest_pause_between_clauses():
 
 
 def test_the_route_answers_the_lyric_lines(env):  # noqa: F811
-    sm = sys.modules["film_suite_song_map"]
+    sm = sys.modules[own_name("film_suite_song_map")]
     answer = {"version": "1.2.1", "model": "large-v3", "vad": "silero-vad-v6", "speech_s": 83.6, "duration_s": 116.5,
               "language": "en", "segments": _segments()}
     with mock.patch.object(sm, "transcriber_id", side_effect=lambda: "faster-whisper-1.2.1/large-v3/cpu-int8"), \
@@ -114,7 +115,7 @@ def test_the_route_answers_the_lyric_lines(env):  # noqa: F811
 
 def test_a_map_with_lines_of_the_older_rule_gets_its_words_redone_without_an_engine_run(env, tmp_path):  # noqa: F811
     import json
-    sm = sys.modules["film_suite_song_map"]
+    sm = sys.modules[own_name("film_suite_song_map")]
     answer = {"version": "1.2.1", "model": "large-v3", "vad": "silero-vad-v6", "speech_s": 83.6, "duration_s": 116.5,
               "language": "en", "segments": _segments()}
     calls = []
@@ -182,7 +183,7 @@ def test_the_melody_hears_the_last_sung_phrase_so_it_gets_a_region():
 
 
 def test_the_stored_map_read_by_the_page_and_hermes_carries_the_sung_tail(env):  # noqa: F811
-    sm = sys.modules["film_suite_song_map"]
+    sm = sys.modules[own_name("film_suite_song_map")]
     answer = {"version": "1.2.1", "model": "large-v3", "vad": "silero-vad-v6", "speech_s": 83.6, "duration_s": 116.5,
               "language": "en", "segments": _segments()}
     with mock.patch.object(sm, "transcriber_id", side_effect=lambda: "faster-whisper-1.2.1/large-v3/cpu-int8"), \

@@ -26,7 +26,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from tests.backend.helpers import ffmpeg_path, load_repository_plugin_api, repository_root
+from tests.backend.helpers import ffmpeg_path, load_repository_plugin_api, repository_root, own_name
 from tests.backend.p5_prj_roots_fixture import approve_for_test
 from tests.backend.test_agent_route_tools import load_tools
 
@@ -35,7 +35,7 @@ TARGET = "minimax-h3-frames-v1"
 
 def _enrollment():
     # The module the plugin itself uses (loaded with the plugin API), never a second copy.
-    return importlib.import_module("film_suite_studio_core.image_core.receipt_key_enrollment")
+    return importlib.import_module(own_name("film_suite_studio_core") + ".image_core.receipt_key_enrollment")
 
 
 def _key_path(home: Path) -> Path:
@@ -153,7 +153,7 @@ class FreshProfileTakeAfterJobsListTests(unittest.TestCase):
         env = mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local)})
         env.start()
         self.addCleanup(env.stop)
-        composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
+        composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
         self.patch(api, "_active_hermes_home", return_value=self.home)
         self.patch(composition, "_active_hermes_home", return_value=self.home)
         # No image root was ever opened in this process; the jobs list opens it.
@@ -342,7 +342,7 @@ class FirstOpenLeavesTheHomeAloneTests(unittest.TestCase):
 
     def test_the_recent_projects(self) -> None:
         load_repository_plugin_api()
-        store = importlib.import_module("film_suite_studio_core.project_store").RecentProjectStore(self.home)
+        store = importlib.import_module(own_name("film_suite_studio_core") + ".project_store").RecentProjectStore(self.home)
         store.plugin_data_dir.mkdir(parents=True, exist_ok=True)
         store._ensure_private_space()
         self.assert_private_and_untouched()

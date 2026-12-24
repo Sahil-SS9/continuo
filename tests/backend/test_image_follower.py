@@ -12,7 +12,7 @@ from tests.backend import test_comfyui_preview as preview
 from tests.backend import test_image_catalog_workflow as workflow
 from tests.backend import test_subscription_image as subscription
 from tests.backend import test_w46_catalog_live_preview as frames
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -21,7 +21,7 @@ def api_of_the_registered_package():
     by name returns, and a stand-in for the engine set on the imported ones never reaches it."""
     modules = workflow.support.Modules
     kept = modules.load()
-    if importlib.import_module("film_suite_generation.comfy_endpoint") is not kept._image_follow_endpoint:
+    if importlib.import_module(own_name("film_suite_generation") + ".comfy_endpoint") is not kept._image_follow_endpoint:
         modules.api = load_repository_plugin_api()
     yield
     modules.api = kept
@@ -30,7 +30,7 @@ def api_of_the_registered_package():
 @pytest.fixture(autouse=True)
 def answering_engine():
     workflow.support.Modules.load()
-    endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
+    endpoint = importlib.import_module(own_name("film_suite_generation") + ".comfy_endpoint")
     with mock.patch.object(endpoint, "reachable", return_value=True):
         yield
 
@@ -47,7 +47,7 @@ async def wait_for(read, expected, timeout=4):
 
 def test_a_submitted_picture_reaches_the_store_without_a_page_poll():
     async def run(scene):
-        endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
+        endpoint = importlib.import_module(own_name("film_suite_generation") + ".comfy_endpoint")
         api = scene.api
         jobs = scene.root.scratch_operations().producer_jobs()
         api._vq_stop()  # The fixture has already created a source picture.
@@ -84,7 +84,7 @@ def test_a_booting_engine_is_not_evidence_that_the_picture_was_lost():
     async def run(scene):
         api = scene.api
         api._vq_stop()
-        endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
+        endpoint = importlib.import_module(own_name("film_suite_generation") + ".comfy_endpoint")
         origin = "http://127.0.0.1:39171"
         history = scene.engine.history
         seen, checks = [], []
@@ -146,7 +146,7 @@ def reopen(scene):
 def test_restart_brings_home_two_scopes(before):
     async def run(scene):
         api = scene.api
-        endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
+        endpoint = importlib.import_module(own_name("film_suite_generation") + ".comfy_endpoint")
         api._vq_stop()
         base = Path(scene.tmp.name) / "project"
         base.mkdir()
@@ -202,7 +202,7 @@ def test_forgotten_prompt_is_a_loss_only_on_its_answering_engine():
     async def run(scene):
         api = scene.api
         api._vq_stop()
-        endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
+        endpoint = importlib.import_module(own_name("film_suite_generation") + ".comfy_endpoint")
         origin = "http://127.0.0.1:39171"
         with (mock.patch.object(endpoint, "engine_in_use", return_value=origin),
               mock.patch.object(endpoint, "reachable", side_effect=lambda url: url == origin),
@@ -251,7 +251,7 @@ def test_history_survives_without_a_page_and_the_follower_then_ends():
         api._vq_stop()
         hub = preview._module().PreviewHub("ws://unused")
         hub.ensure_started = lambda: None
-        endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
+        endpoint = importlib.import_module(own_name("film_suite_generation") + ".comfy_endpoint")
         with (mock.patch.object(endpoint, "engine_in_use", return_value="http://127.0.0.1:39171"),
               mock.patch.object(api, "_IMAGE_PREVIEW_HUB", hub),
               mock.patch.object(api, "_IMAGE_FOLLOW_SECONDS", 0.1)):
@@ -300,10 +300,10 @@ async def page_poll(scene, job):
 def image_racer(home, channel, at_fetch, barrier):
     # This process has its own collector and coordinator. Only provider I/O is replaced.
     api = workflow.support.Modules.load()
-    composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
-    client = importlib.import_module("film_suite_generation.comfyui_client")
-    endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
-    jobs_type = importlib.import_module("film_suite_generation.image_job_store").ImageProducerJobStore
+    composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
+    client = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
+    endpoint = importlib.import_module(own_name("film_suite_generation") + ".comfy_endpoint")
+    jobs_type = importlib.import_module(own_name("film_suite_generation") + ".image_job_store").ImageProducerJobStore
     engine = workflow.support.FakeEngine()
     published = []
     record = jobs_type.record_published
@@ -349,7 +349,7 @@ def test_a_page_and_a_follower_racing_publish_once_in_each_of_twenty_rounds():
     async def run(scene):
         api = scene.api
         api._vq_stop()
-        endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
+        endpoint = importlib.import_module(own_name("film_suite_generation") + ".comfy_endpoint")
         jobs = scene.root.scratch_operations().producer_jobs()
         collector = scene.root.scratch_operations().result_services()[0]
         collect = collector.collect
@@ -395,7 +395,7 @@ def test_two_processes_racing_publish_once_in_each_of_twenty_rounds():
     async def run(scene):
         api = scene.api
         api._vq_stop()
-        endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
+        endpoint = importlib.import_module(own_name("film_suite_generation") + ".comfy_endpoint")
         jobs = scene.root.scratch_operations().producer_jobs()
         count = []
         origin = "http://127.0.0.1:39171"
@@ -450,7 +450,7 @@ def test_old_running_rows_do_not_starve_the_next_picture():
     async def run(scene):
         api = scene.api
         api._vq_stop()
-        endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
+        endpoint = importlib.import_module(own_name("film_suite_generation") + ".comfy_endpoint")
         with mock.patch.object(endpoint, "engine_in_use", return_value="http://127.0.0.1:39171"):
             receipts = [await submit(scene, operation_id=f"imgop_{i:032x}") for i in range(5)]
         api._vq_stop()
@@ -525,8 +525,8 @@ def simulated_hour(size, scopes_count, *, recover_after=None, unreadable=False, 
     from types import SimpleNamespace
 
     api = workflow.support.Modules.load()
-    endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
-    coord_type = importlib.import_module("film_suite_generation.image_coordinator").ImageProducerCoordinator
+    endpoint = importlib.import_module(own_name("film_suite_generation") + ".comfy_endpoint")
+    coord_type = importlib.import_module(own_name("film_suite_generation") + ".image_coordinator").ImageProducerCoordinator
     counts = Counter()
     now = 0
     home = Path("profile")

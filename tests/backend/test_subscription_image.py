@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 
 from tests.backend import test_image_edit as support
-from tests.backend.helpers import repository_root
+from tests.backend.helpers import repository_root, own_name
 
 GEN = repository_root() / "backend/film-suite/dashboard/generation"
 CREATE, EDIT = "gpt-image-2-create-v1", "gpt-image-2-edit-v1"
@@ -51,7 +51,7 @@ class FakeCodex:
 
 def _module():
     support.Modules.load()
-    return importlib.import_module("film_suite_generation.paid.subscription_image_provider")
+    return importlib.import_module(own_name("film_suite_generation") + ".paid.subscription_image_provider")
 
 
 def body(target=CREATE, refs=None, controls=None, op="a"):
@@ -64,7 +64,7 @@ async def _scene(action, fake):
     scene = support.RouteTests()
     await scene.asyncSetUp()
     try:
-        module = importlib.import_module("film_suite_generation.paid.subscription_image_provider")
+        module = importlib.import_module(own_name("film_suite_generation") + ".paid.subscription_image_provider")
         with mock.patch.object(module, "provider_resolver", lambda: fake):
             await action(scene, module)
     finally:
@@ -81,7 +81,7 @@ async def _settle(scene, job_id):
     status = (await scene.http.post("/projects/image-producer/status", json={"schema": support.OP_SCHEMA, "kind": "image_producer_status",
                                                                             "owner_scope": support.SCOPE, "image_producer_job_id": job_id})).json()
     # studio.recipe/1 of the take, from its ledger row and the run record (the status route itself is frozen).
-    module = importlib.import_module("film_suite_generation.paid.subscription_image_provider")
+    module = importlib.import_module(own_name("film_suite_generation") + ".paid.subscription_image_provider")
     status["recipe"] = module.recipe(jobs.get_job(job_id), runtime.record(job_id))
     return status
 
@@ -89,7 +89,7 @@ async def _settle(scene, job_id):
 # --- catalog ------------------------------------------------------------------------------------------
 
 def test_catalog_entry_is_its_own_provider_group_and_never_default():
-    mc = importlib.import_module("film_suite_generation.model_catalog") if _module() else None
+    mc = importlib.import_module(own_name("film_suite_generation") + ".model_catalog") if _module() else None
     catalog = mc.load_catalog()
     family = next(f for f in catalog["families"] if f["id"] == "gpt_image")
     assert family["label"] == "GPT Image" and family["kind"] == "image"
@@ -162,7 +162,7 @@ def test_catalog_entry_is_its_own_provider_group_and_never_default():
 
 def test_catalog_pins_match_the_provider_module():
     module = _module()
-    mc = importlib.import_module("film_suite_generation.model_catalog")
+    mc = importlib.import_module(own_name("film_suite_generation") + ".model_catalog")
     family = next(f for f in mc.load_catalog()["families"] if f["id"] == "gpt_image")
     for variant in family["variants"]:
         wf = variant["workflow"]
@@ -180,7 +180,7 @@ def test_catalog_pins_match_the_provider_module():
 @pytest.mark.parametrize("connected", [True, False])
 def test_not_connected_row_stays_visible_with_its_reason(connected, tmp_path):
     module = _module()
-    mc = importlib.import_module("film_suite_generation.model_catalog")
+    mc = importlib.import_module(own_name("film_suite_generation") + ".model_catalog")
     fake = FakeCodex(tmp_path, available=connected)
     with mock.patch.object(module, "provider_resolver", lambda: fake):
         public = mc.public_catalog(mc.load_catalog(), {}, None, "now", subscription=module.connection_state())

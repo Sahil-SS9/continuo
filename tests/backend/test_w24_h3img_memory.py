@@ -7,7 +7,7 @@ import asyncio
 import importlib.util
 import pytest
 
-from tests.backend.helpers import repository_root
+from tests.backend.helpers import repository_root, own_name
 
 GEN = repository_root() / "backend/film-suite/dashboard/generation"
 GB = 1024 ** 3
@@ -56,7 +56,7 @@ def test_workflow_submit_refuses_before_the_ledger():
         scene = support.RouteTests()
         await scene.asyncSetUp()
         try:
-            client = importlib.import_module("film_suite_generation.comfyui_client")
+            client = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
 
             async def small_machine(self):
                 return stats(16.0, 4.0)

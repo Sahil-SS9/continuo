@@ -15,7 +15,7 @@ from unittest import mock
 import httpx
 from fastapi import FastAPI
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 
 
 class _FakeClient:
@@ -150,7 +150,7 @@ class ModelsCatalogRouteTests(unittest.TestCase):
 
     def test_model_catalog_module_is_not_registered_in_generation_tree(self) -> None:
         import sys
-        self.assertNotIn("film_suite_generation.model_catalog", sys.modules)
+        self.assertNotIn(own_name("film_suite_generation") + ".model_catalog", sys.modules)
         self.assertEqual(json.loads(json.dumps(self.api._model_catalog_module.SCHEMA)), "studio.model-catalog/1")
 
 

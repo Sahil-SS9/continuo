@@ -249,6 +249,12 @@ ROUTE_TOOLS = (
 # One lock per process, not per copy of this module: Hermes loads the plugin once per profile, and again on a reload.
 _LOAD_LOCK = sys.modules.setdefault("_film_suite_facade_loading", type(sys)("_film_suite_facade_loading")).__dict__.setdefault(
     "agent_lock", threading.RLock())
+_lazy_spec = importlib.util.spec_from_file_location("film_suite_lazy_module", Path(__file__).with_name("dashboard") / "lazy_module.py")
+_lazy_module = importlib.util.module_from_spec(_lazy_spec)
+_lazy_spec.loader.exec_module(_lazy_module)
+# This copy's own: under one name for all, the backend of one profile replaced the other's in sys.modules, and every
+# change of profile loaded a new one, without the work the last one held in memory (stem separations, song maps).
+_BACKEND_NAME = _lazy_module.own_name("film_suite_agent_backend_api")
 _LOAD_WAIT_SECONDS = 120.0  # above one load and its wait for the dashboard's; a load that hangs does not hold every tool
 _API_PATH = Path(__file__).with_name("dashboard") / "plugin_api.py"
 _SCHEMAS_PATH = _API_PATH.with_name("routes") / "agent_tool_schemas.v1.json"  # generated from the request models (AGENTS.md)
@@ -257,7 +263,10 @@ _SCHEMAS_PATH = _API_PATH.with_name("routes") / "agent_tool_schemas.v1.json"  # 
 def _serves_route_tools(module: Any) -> bool:
     """A facade loaded in this process from an earlier version of plugin_api.py keeps its file path but lacks the routes
     this agent_tools.py maps (an update on disk, then Hermes' plugin re-discovery in the same process). Reuse only a
-    facade that serves every route tool; otherwise backend_api() loads the file as it is now."""
+    facade that serves every route tool; otherwise backend_api() loads the file as it is now. One of another release
+    is left alone even when it does: what it has not loaded yet it would take from the new files."""
+    if getattr(getattr(module, "_lazy_module", None), "_COPY", None) != _lazy_module._COPY:
+        return False
     router = getattr(module, "router", None)
     if router is None:
         return False
@@ -285,7 +294,7 @@ def backend_api() -> Any:
         loaded = _loaded_facade()
         if loaded is not None:
             return loaded
-        name = "film_suite_agent_backend_api"
+        name = _BACKEND_NAME
         spec = importlib.util.spec_from_file_location(name, _API_PATH)
         if spec is None or spec.loader is None:
             raise RuntimeError("The Continuo backend is unavailable")

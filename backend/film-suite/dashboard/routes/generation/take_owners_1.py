@@ -269,7 +269,7 @@ def _take_wake(lock: Any, flag: dict, threads: list, worker: Any, name: str, sta
     with lock:
         if flag["active"] and not (stale is not None and stale()):
             return
-        thread = threading.Thread(target=worker, name=name, daemon=True)
+        thread = threading.Thread(target=_profile_context().run, args=(worker,), name=name, daemon=True)
         if stale is None:
             threads[:] = [thread]
         else:

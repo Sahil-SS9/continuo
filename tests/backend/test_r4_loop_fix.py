@@ -24,6 +24,7 @@ from tests.backend.test_r4_loop_image import _still_cut, studio  # noqa: F401
 from tests.backend.test_r4_loop_video import _place, engine, submit  # noqa: F401
 from tests.backend.test_r4_place_jobs_real import _jobs, _slot, real  # noqa: F401
 from tests.backend.test_r4_place_route import _read, _v1, api, env, media  # noqa: F401
+from tests.backend.helpers import own_name
 
 
 def _rows(env, crid):
@@ -220,7 +221,7 @@ def test_l4_an_image_that_fails_later_is_recorded(real, studio):
     _still, clip = _still_cut(env, studio)
     sent, _ = studio.submit(for_place={"clip": clip, "expected_revision": _read(env)[0]}, seed=41)
     job = sent["data"]["image_producer_job_id"]
-    krea = importlib.import_module("film_suite_generation.krea2_create_adapter")
+    krea = importlib.import_module(own_name("film_suite_generation") + ".krea2_create_adapter")
 
     async def failed(adapter_self, pid, **kwargs):
         return krea.PollOutcome("failed", "failed", reason="execution_failed")
@@ -249,7 +250,7 @@ def test_m18_a_picture_that_fails_at_once_leaves_no_pending_job_and_m23_another_
     import importlib
     env = real.env
     _still, clip = _still_cut(env, studio)
-    krea = importlib.import_module("film_suite_generation.krea2_create_adapter")
+    krea = importlib.import_module(own_name("film_suite_generation") + ".krea2_create_adapter")
 
     async def refused(adapter_self, **kwargs):
         return krea.SubmitOutcome("refused", reason="invalid_request")

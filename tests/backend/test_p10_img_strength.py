@@ -13,7 +13,7 @@ import json
 import sys
 import unittest
 
-from tests.backend.helpers import load_repository_plugin_api, repository_root
+from tests.backend.helpers import load_repository_plugin_api, repository_root, own_name
 
 
 class Modules:
@@ -21,7 +21,7 @@ class Modules:
 
     @classmethod
     def load(cls):
-        if cls.api is None or "film_suite_generation" not in sys.modules:  # taken out by another file's isolation
+        if cls.api is None or own_name("film_suite_generation") not in sys.modules:  # taken out by another file's isolation
             cls.api = load_repository_plugin_api()
         return cls.api
 

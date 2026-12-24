@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import gc
 import hashlib
 import importlib.util
@@ -89,6 +90,16 @@ def add_hermes_agent_to_sys_path() -> Path:
     return _AGENT_ROOT_ON_PATH
 
 
+@functools.lru_cache(maxsize=None)
+def own_name(name: str) -> str:
+    """The name the repository's copy of the backend registers ``name`` under (dashboard/lazy_module.py)."""
+    spec = importlib.util.spec_from_file_location(
+        "test_own_name_lazy_module", repository_root() / "backend" / "film-suite" / "dashboard" / "lazy_module.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.own_name(name)
+
+
 def load_repository_plugin_api() -> ModuleType:
     """Load the backend plugin API from this checkout, not from live installation."""
     add_hermes_agent_to_sys_path()
@@ -120,7 +131,7 @@ def close_repository_previews() -> None:
 
 def stop_repository_image_follower() -> None:
     """End a picture follower a test left waiting, whichever loaded backend started it (they share one state)."""
-    state = getattr(sys.modules.get("_film_suite_image_follower"), "state", None)
+    state = getattr(sys.modules.get("_film_suite_image_follower"), own_name("state"), None)
     if state is None:
         return
     with state.lock:

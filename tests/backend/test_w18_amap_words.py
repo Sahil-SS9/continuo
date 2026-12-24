@@ -15,6 +15,7 @@ from unittest import mock
 import pytest
 
 from tests.backend.test_song_map import _by_id, _install_fake, api, env  # noqa: F401 - fixtures
+from tests.backend.helpers import own_name
 
 SUNG = {"version": "1.2.1", "model": "large-v3", "vad": "silero-vad-engine", "speech_s": 3.1, "duration_s": 6.0, "language": "en",
         "segments": [{"text": "I walk home when I hear them fall down", "start": 0.4, "end": 2.2, "avg_logprob": -0.2,
@@ -27,7 +28,7 @@ SILENT = {"version": "1.2.1", "model": "large-v3", "vad": "silero-vad-engine", "
 
 @pytest.fixture
 def asr(env):  # noqa: F811
-    sm = sys.modules["film_suite_song_map"]
+    sm = sys.modules[own_name("film_suite_song_map")]
     state = {"answer": SUNG, "calls": [], "id": "faster-whisper-1.2.1/large-v3/cpu-int8"}
     with mock.patch.object(sm, "transcriber_id", side_effect=lambda: state["id"]), \
          mock.patch.object(sm, "transcribe_vocals", side_effect=lambda path: (state["calls"].append(path), state["answer"])[1]), \

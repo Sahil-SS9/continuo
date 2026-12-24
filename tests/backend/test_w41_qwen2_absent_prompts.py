@@ -19,6 +19,7 @@ from unittest import mock
 from tests.backend.qwen_pe_stand_in import STAND_IN, sha256, stand_in_bytes
 from tests.backend.test_image_catalog_workflow import with_scene, workflow_body
 from tests.backend.test_no_instruction_texts import IMPERATIVE, CLAUSE, FIRST, TRY_AGAIN
+from tests.backend.helpers import own_name
 
 T2I = "qwen3.5_9b_qwen_image_2.1_pe_t2i.int8_convrot.system_prompt.txt"
 I2I = "qwen3.5_9b_qwen_image_2.1_pe_i2i.int8_convrot.system_prompt.txt"
@@ -30,7 +31,7 @@ class Machine:
     def __init__(self, root: Path):
         self.folder = root / "ComfyUI" / "models" / "text_encoders"
         self.folder.mkdir(parents=True)
-        module = import_module("film_suite_generation.qwen_image_workflow_adapter")
+        module = import_module(own_name("film_suite_generation") + ".qwen_image_workflow_adapter")
         env = {k: v for k, v in os.environ.items() if k != "FILM_SUITE_COMFY_MODELS"}
         env["FILM_SUITE_COMFY_ROOT"] = str(root / "ComfyUI")
         self.patches = [mock.patch.dict(os.environ, env, clear=True),
@@ -119,7 +120,7 @@ def test_readiness_does_not_depend_on_the_texts(tmp_path):
 
 
 def test_the_catalog_names_no_text_and_offers_the_targets_alike(tmp_path):
-    catalog = import_module("film_suite_generation.model_catalog")
+    catalog = import_module(own_name("film_suite_generation") + ".model_catalog")
     raw = (Path(catalog.__file__).with_name("model_catalog.v1.json")).read_text(encoding="utf-8")
     assert "system_prompt" not in raw  # no catalog file entry, so the picker never counts the texts
     with Machine(tmp_path) as machine:

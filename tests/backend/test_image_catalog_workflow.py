@@ -6,7 +6,7 @@ from unittest import mock
 
 import pytest
 from tests.backend import test_image_edit as support
-from tests.backend.helpers import repository_root
+from tests.backend.helpers import repository_root, own_name
 
 
 def workflow_body(operation="create", references=None):
@@ -68,7 +68,7 @@ async def with_scene(action):
         fixture = json.loads((repository_root() / "tests/backend/fixtures/qwen-image-pe-v3/health-object-info.json").read_text())
         async def info(name):
             return {name: fixture[name]} if name in fixture else {}
-        with mock.patch.object(scene.engine, "object_info", info), mock.patch.object(importlib.import_module("film_suite_generation.comfyui_client"), "urlopen", scene.engine.opener):
+        with mock.patch.object(scene.engine, "object_info", info), mock.patch.object(importlib.import_module(own_name("film_suite_generation") + ".comfyui_client"), "urlopen", scene.engine.opener):
             await action(scene)
     finally:
         await scene.asyncTearDown()
@@ -85,7 +85,7 @@ def test_edit_owned_roles_uploaded_after_admission_and_replayed_once():
             # A durable submitting job must already exist before any upload.
             assert any(j["state"] == "submitting" and j["provider"]["target_id"] == body["target_id"] for j in jobs.list_recent())
             return original(request, timeout)
-        with mock.patch.object(importlib.import_module("film_suite_generation.comfyui_client"), "urlopen", upload):
+        with mock.patch.object(importlib.import_module(own_name("film_suite_generation") + ".comfyui_client"), "urlopen", upload):
             ans = await scene.http.post("/projects/image-producer/workflow-submit", json=body)
             assert ans.status_code == 200, ans.text
             assert ans.json()["state"] == "queued", ans.text

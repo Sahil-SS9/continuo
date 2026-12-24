@@ -5,6 +5,8 @@ import hashlib
 import importlib.util
 import os
 import sys
+from importlib.machinery import SourceFileLoader
+from importlib.util import spec_from_file_location
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -38,18 +40,11 @@ def own_name(name):
     return f"{name}_{_COPY}"
 
 
-def _own(module, spec):
-    """Whether ``module``, found under the plain name, is this copy's (one without a file has no other owner)."""
-    return (getattr(module, "__file__", None) in (None, spec.origin)
-            and getattr(module, "_continuo_copy", _COPY) == _COPY)
-
-
 def _own_spec(spec):
-    """``spec``, or the same file under this copy's own name while another copy holds the plain one."""
-    holder = sys.modules.get(spec.name)
-    if holder is None or _own(holder, spec):
-        return spec
-    return importlib.util.spec_from_file_location(own_name(spec.name), spec.origin)
+    """The file of ``spec`` under this copy's own name. The plain name stays free: a release up to 1.2.14 takes what it
+    finds there for its own."""
+    loader = None if type(spec.loader) is SourceFileLoader else spec.loader  # that one is bound to the plain name
+    return spec_from_file_location(own_name(spec.name), spec.origin, loader=loader)
 
 
 def load(spec, *, temporary=False, check_origin=False):
@@ -63,12 +58,14 @@ def load(spec, *, temporary=False, check_origin=False):
         raise ImportError("Local module is unavailable.")
     # Standalone copies can use the same synthetic name for different files.
     # They share the execution lock, but not a result or failure across origins.
-    pending_key = (spec.name, spec.origin, _COPY)
-    apart = not (temporary or check_origin)
+    if not temporary:
+        spec = _own_spec(spec)
+    name = spec.name
+    pending_key = (name, spec.origin, _COPY)
     with _state.guard:
         attempt = _state.pending.get(pending_key)
         if attempt is None:
-            cached = None if temporary else sys.modules.get((_own_spec(spec) if apart else spec).name)
+            cached = None if temporary else sys.modules.get(name)
             if cached is not None and (not check_origin or getattr(cached, "__file__", None) == spec.origin):
                 return cached
             attempt = SimpleNamespace(module=None, error=None, running=False, done=False)
@@ -83,14 +80,10 @@ def load(spec, *, temporary=False, check_origin=False):
             # Only the executing thread can reenter this lock during exec.
             return attempt.module
         attempt.running = True
-        if apart:  # again: another copy may have taken the plain name while this one waited
-            spec = _own_spec(spec)
-        name = spec.name
         prefix = name + "."
         previous = {key: value for key, value in tuple(sys.modules.items()) if key == name or key.startswith(prefix)}
         try:
             attempt.module = importlib.util.module_from_spec(spec)
-            attempt.module._continuo_copy = _COPY
             sys.modules[name] = attempt.module
             spec.loader.exec_module(attempt.module)
         except BaseException as exc:

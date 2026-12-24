@@ -21,7 +21,7 @@ from unittest import mock
 
 import pytest
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 from tests.backend.test_chain_document import env  # noqa: F401 - the chain fixture (real project + Image root)
 
 HOST = "evilw34"
@@ -64,7 +64,7 @@ class Tripwire:
         nt = sys.modules.get("nt")
         if nt is not None and hasattr(nt, "_getfinalpathname"):
             self._wrap(nt, "_getfinalpathname")
-        boundary = sys.modules.get("film_suite_studio_core.path_boundary")
+        boundary = sys.modules.get(own_name("film_suite_studio_core") + ".path_boundary")
         for name in ("_CreateFileW", "_GetFileAttributesW"):
             if boundary is not None and hasattr(boundary, name):
                 self._wrap(boundary, name)

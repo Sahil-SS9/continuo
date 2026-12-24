@@ -18,15 +18,16 @@ import pytest
 from tests.backend import test_image_edit as support
 from tests.backend.test_r4_place_jobs_real import _jobs, _slot, real  # noqa: F401
 from tests.backend.test_r4_place_route import _apply, _canonical, _read, _v1, api, env, media  # noqa: F401
+from tests.backend.helpers import own_name
 
 
 @pytest.fixture
 def studio(real, tmp_path):
     env = real.env
     api = env.api
-    composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
-    krea = importlib.import_module("film_suite_generation.krea2_create_adapter")
-    client_module = importlib.import_module("film_suite_generation.comfyui_client")
+    composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
+    krea = importlib.import_module(own_name("film_suite_generation") + ".krea2_create_adapter")
+    client_module = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
     engine = support.FakeEngine()
     pictures = {"n": 0}
 

@@ -31,6 +31,7 @@ from fastapi import FastAPI
 from PIL import Image
 
 from tests.backend.test_image_edit import OP_SCHEMA, SCOPE, FakeEngine, Modules, _picture, _png_rgb
+from tests.backend.helpers import own_name
 
 
 def _basis():
@@ -191,9 +192,9 @@ class UpscaleRouteTests(unittest.IsolatedAsyncioTestCase):
         self.api = Modules.load()
         self.tmp = tempfile.TemporaryDirectory()
         home = Path(self.tmp.name) / "home"
-        self.composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
-        krea = importlib.import_module("film_suite_generation.krea2_create_adapter")
-        client_module = importlib.import_module("film_suite_generation.comfyui_client")
+        self.composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
+        krea = importlib.import_module(own_name("film_suite_generation") + ".krea2_create_adapter")
+        client_module = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
         self.engine = engine = UpscaleEngine()
         self.source = _picture(1024, 1024)
         source_png = self.source_png = _png_rgb(self.source)

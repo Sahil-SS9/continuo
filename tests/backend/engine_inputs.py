@@ -13,7 +13,7 @@ import importlib
 import json
 from typing import Any
 
-from tests.backend.helpers import repository_root
+from tests.backend.helpers import repository_root, own_name
 
 FILE_INPUTS = ("unet_name", "clip_name", "vae_name", "lora_name", "ckpt_name", "model_name")
 
@@ -40,7 +40,7 @@ def _sent() -> dict[str, dict[str, list]]:
         except (OSError, ValueError):
             continue
     try:
-        readiness = importlib.import_module("film_suite_generation.image_readiness")
+        readiness = importlib.import_module(own_name("film_suite_generation") + ".image_readiness")
         for target in readiness.EDIT_ADAPTERS:
             _module, adapter = readiness.edit_adapter(target)
             graphs.append(adapter(None).load_assets()[1])

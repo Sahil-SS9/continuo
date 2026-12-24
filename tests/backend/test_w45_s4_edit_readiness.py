@@ -16,7 +16,7 @@ import importlib
 import httpx
 import pytest
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 from tests.backend.test_agent_route_tools import load_tools
 
 EDIT_TARGETS = ("qwen-image-2.1-edit-pe-v3", "flux3-klein-sd-edit-v1", "flux3-klein-box-edit-v1", "flux2-klein-9b-kv-edit-v1",
@@ -68,7 +68,7 @@ class EditEngine:
 
     @staticmethod
     def _unreachable():
-        mod = importlib.import_module("film_suite_generation.comfyui_client")
+        mod = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
         return mod.ComfyClientError("ComfyUI unreachable: refused", reason_code="unreachable")
 
 

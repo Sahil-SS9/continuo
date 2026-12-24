@@ -30,6 +30,7 @@ from fastapi import FastAPI
 from PIL import Image
 
 from tests.backend.test_image_edit import OP_SCHEMA, SCOPE, FakeEngine, Modules, _disc_mask, _picture, _png_l, _png_rgb
+from tests.backend.helpers import own_name
 
 
 def _basis():
@@ -154,9 +155,9 @@ class ComposeRouteTests(unittest.IsolatedAsyncioTestCase):
         self.api = Modules.load()
         self.tmp = tempfile.TemporaryDirectory()
         home = Path(self.tmp.name) / "home"
-        self.composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
-        krea = importlib.import_module("film_suite_generation.krea2_create_adapter")
-        client_module = importlib.import_module("film_suite_generation.comfyui_client")
+        self.composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
+        krea = importlib.import_module(own_name("film_suite_generation") + ".krea2_create_adapter")
+        client_module = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
         self.engine = PassthroughEngine()
         self.apple = _picture(1024, 1024)
         apple_png = _png_rgb(self.apple)

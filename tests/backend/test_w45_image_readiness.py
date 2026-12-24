@@ -16,7 +16,7 @@ from unittest import mock
 import pytest
 
 from tests.backend import test_image_edit as support
-from tests.backend.helpers import load_repository_plugin_api, repository_root
+from tests.backend.helpers import load_repository_plugin_api, repository_root, own_name
 
 ROOT = repository_root()
 FIXTURE_045 = ROOT / "tests/backend/fixtures/h3/object_info_slots_0.45.0.json"
@@ -34,7 +34,7 @@ class Engine:
         self.slots = _recording() if slots is None else slots
         self.version, self.down, self.drop = version, down, set(drop)
         self.asked: list[str] = []
-        workflow = importlib.import_module("film_suite_generation.image_workflow_contract")
+        workflow = importlib.import_module(own_name("film_suite_generation") + ".image_workflow_contract")
         self.info: dict = {}
         for target in workflow.entries():
             adapter = workflow.compiler(target)
@@ -117,7 +117,7 @@ def test_an_unreachable_engine_says_so_and_is_never_runnable(readiness):
 def test_catalog_readiness_asks_each_class_once_for_every_target(readiness):
     engine = Engine()
     answers = run(readiness.catalog_readiness(client=engine))
-    workflow = importlib.import_module("film_suite_generation.image_workflow_contract")
+    workflow = importlib.import_module(own_name("film_suite_generation") + ".image_workflow_contract")
     # Changed by w45-s4 item 4: the Krea 2 render-spec route is a catalog target too (exactly one more id).
     assert set(answers) == set(workflow.entries()) | {"krea2-turbo-t2i-create"}
     assert len(engine.asked) == len(set(engine.asked)), "one /object_info per class per catalog read"
@@ -182,9 +182,9 @@ def _scene_call(action):
 def test_target_health_answers_for_image_targets_with_both_provider_ids(provider_id):
     async def action(scene):
         engine = Engine()
-        with mock.patch.object(importlib.import_module("film_suite_generation.comfyui_client"), "ComfyUIClient", lambda *a, **k: engine), \
+        with mock.patch.object(importlib.import_module(own_name("film_suite_generation") + ".comfyui_client"), "ComfyUIClient", lambda *a, **k: engine), \
                 mock.patch.object(scene.api._comfy_client_module, "ComfyUIClient", lambda *a, **k: engine):
-            importlib.import_module("film_suite_generation.image_readiness")._CACHE.clear()
+            importlib.import_module(own_name("film_suite_generation") + ".image_readiness")._CACHE.clear()
             r = await scene.http.post("/generation/health", json={"provider_id": provider_id, "target_id": TARGET})
             body = r.json()
             assert body.get("state") == "ready_static" and body.get("ready") is True, body
@@ -213,11 +213,11 @@ def test_h3_image_catalog_version_is_a_missing_node_diagnostic(tmp_path, monkeyp
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.touch()
         req = {"schema": "studio.image-workflow-request/1", "target_id": target, "prompt": "A red hat.", "controls": {}, "references": []}
-        with mock.patch.object(importlib.import_module("film_suite_generation.comfyui_client"), "ComfyUIClient", lambda *a, **k: engine), \
+        with mock.patch.object(importlib.import_module(own_name("film_suite_generation") + ".comfyui_client"), "ComfyUIClient", lambda *a, **k: engine), \
                 mock.patch.object(scene.api._comfy_client_module, "ComfyUIClient", lambda *a, **k: engine), \
                 mock.patch.object(scene.engine, "object_info", engine.object_info), \
                 mock.patch.object(scene.engine, "system_stats", engine.system_stats, create=True):
-            importlib.import_module("film_suite_generation.image_readiness").forget()
+            importlib.import_module(own_name("film_suite_generation") + ".image_readiness").forget()
             response = await scene.http.post("/projects/image-producer/workflow-health", json=req)
             health = response.json()
             assert response.status_code == 200 and health["state"] == state, health
@@ -242,10 +242,10 @@ def test_h3_image_catalog_version_is_a_missing_node_diagnostic(tmp_path, monkeyp
 def test_health_catalog_and_submit_agree_when_the_engine_cannot_take_the_job():
     async def action(scene):
         engine = Engine(drop={"ResolutionSelector"})
-        with mock.patch.object(importlib.import_module("film_suite_generation.comfyui_client"), "ComfyUIClient", lambda *a, **k: engine), \
+        with mock.patch.object(importlib.import_module(own_name("film_suite_generation") + ".comfyui_client"), "ComfyUIClient", lambda *a, **k: engine), \
                 mock.patch.object(scene.api._comfy_client_module, "ComfyUIClient", lambda *a, **k: engine), \
                 mock.patch.object(scene.engine, "object_info", engine.object_info):
-            importlib.import_module("film_suite_generation.image_readiness")._CACHE.clear()
+            importlib.import_module(own_name("film_suite_generation") + ".image_readiness")._CACHE.clear()
             health = (await scene.http.post("/generation/health", json={"provider_id": "local-comfyui", "target_id": TARGET})).json()
             assert health["ready"] is False and health["missing_classes"] == ["ResolutionSelector"], health
             catalog = (await scene.http.post("/models/catalog", json={})).json()

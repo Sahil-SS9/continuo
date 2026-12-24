@@ -16,7 +16,7 @@ from unittest import mock
 
 import pytest
 
-from tests.backend.helpers import add_hermes_agent_to_sys_path, repository_root
+from tests.backend.helpers import add_hermes_agent_to_sys_path, repository_root, own_name
 
 
 _GENERATION_PACKAGE = "composition_root_test_generation"
@@ -384,7 +384,7 @@ def _load_plugin() -> ModuleType:
 def test_plugin_factory_is_lazy_cached_and_closes_on_profile_change() -> None:
     plugin = _load_plugin()
     composition = importlib.import_module(
-        "film_suite_studio_core.image_core.composition_root"
+        own_name("film_suite_studio_core") + ".image_core.composition_root"
     )
     with tempfile.TemporaryDirectory() as temporary:
         first_home = Path(temporary) / "first"
@@ -548,7 +548,7 @@ def test_root_pins_actual_profile_home_identity_after_enrollment() -> None:
 def test_plugin_factory_rejects_profile_switch_after_root_construction() -> None:
     plugin = _load_plugin()
     composition = importlib.import_module(
-        "film_suite_studio_core.image_core.composition_root"
+        own_name("film_suite_studio_core") + ".image_core.composition_root"
     )
     with tempfile.TemporaryDirectory() as temporary:
         first_home = Path(temporary) / "first"
@@ -584,7 +584,7 @@ def test_plugin_factory_rejects_profile_switch_after_root_construction() -> None
 def test_plugin_factory_rejects_same_path_replacement_between_request_and_open() -> None:
     plugin = _load_plugin()
     composition = importlib.import_module(
-        "film_suite_studio_core.image_core.composition_root"
+        own_name("film_suite_studio_core") + ".image_core.composition_root"
     )
     with tempfile.TemporaryDirectory() as temporary:
         base = Path(temporary)
@@ -622,7 +622,7 @@ def test_plugin_factory_rejects_same_path_replacement_between_request_and_open()
 def test_plugin_factory_rejects_active_change_during_final_snapshot() -> None:
     plugin = _load_plugin()
     composition = importlib.import_module(
-        "film_suite_studio_core.image_core.composition_root"
+        own_name("film_suite_studio_core") + ".image_core.composition_root"
     )
     with tempfile.TemporaryDirectory() as temporary:
         base = Path(temporary)
@@ -830,10 +830,10 @@ from pathlib import Path
 
 repository = Path(sys.argv[1])
 sys.path.insert(0, str(repository))
-from tests.backend.test_image_film_composition_root import _load_plugin
+from tests.backend.test_image_film_composition_root import _load_plugin, own_name
 
 plugin = _load_plugin()
-composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
+composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
 with tempfile.TemporaryDirectory() as temporary:
     home = Path(temporary) / "hermes-home"
     plugin._active_hermes_home = lambda: home
@@ -911,7 +911,7 @@ print("LOCK_ORDER_BOUNDED")
 def test_plugin_factory_invalidates_cached_root_when_active_home_is_not_anchorable() -> None:
     plugin = _load_plugin()
     composition = importlib.import_module(
-        "film_suite_studio_core.image_core.composition_root"
+        own_name("film_suite_studio_core") + ".image_core.composition_root"
     )
     with tempfile.TemporaryDirectory() as temporary:
         base = Path(temporary)
@@ -1182,7 +1182,7 @@ def test_open_project_propagates_process_control_from_bundle_construction() -> N
 def test_plugin_reload_waits_for_delayed_cached_factory_access() -> None:
     plugin = _load_plugin()
     composition = importlib.import_module(
-        "film_suite_studio_core.image_core.composition_root"
+        own_name("film_suite_studio_core") + ".image_core.composition_root"
     )
     with tempfile.TemporaryDirectory() as temporary:
         home = Path(temporary) / "hermes-home"
@@ -1246,7 +1246,7 @@ def test_plugin_reload_waits_for_delayed_cached_factory_access() -> None:
 def test_plugin_reload_propagates_process_control_after_clearing_root_cache() -> None:
     plugin = _load_plugin()
     composition = importlib.import_module(
-        "film_suite_studio_core.image_core.composition_root"
+        own_name("film_suite_studio_core") + ".image_core.composition_root"
     )
     with tempfile.TemporaryDirectory() as temporary:
         home = Path(temporary) / "hermes-home"
@@ -1269,7 +1269,7 @@ def test_plugin_reload_propagates_process_control_after_clearing_root_cache() ->
 def test_plugin_reload_maps_ordinary_close_failure_and_clears_root_cache() -> None:
     plugin = _load_plugin()
     composition = importlib.import_module(
-        "film_suite_studio_core.image_core.composition_root"
+        own_name("film_suite_studio_core") + ".image_core.composition_root"
     )
     with tempfile.TemporaryDirectory() as temporary:
         home = Path(temporary) / "hermes-home"
@@ -1423,7 +1423,7 @@ def test_root_maps_initial_resolver_exception_to_generic_unavailable() -> None:
 def test_plugin_maps_requested_snapshot_exception_to_generic_unavailable() -> None:
     plugin = _load_plugin()
     composition = importlib.import_module(
-        "film_suite_studio_core.image_core.composition_root"
+        own_name("film_suite_studio_core") + ".image_core.composition_root"
     )
     error = RuntimeError("requested resolver detail")
     error.code = "project_not_found"
@@ -1445,7 +1445,7 @@ def test_plugin_maps_requested_snapshot_exception_to_generic_unavailable() -> No
 def test_plugin_maps_cached_final_snapshot_exception_and_clears_cache() -> None:
     plugin = _load_plugin()
     composition = importlib.import_module(
-        "film_suite_studio_core.image_core.composition_root"
+        own_name("film_suite_studio_core") + ".image_core.composition_root"
     )
     with tempfile.TemporaryDirectory() as temporary:
         home = Path(temporary) / "home"
@@ -1476,7 +1476,7 @@ def test_plugin_maps_cached_final_snapshot_exception_and_clears_cache() -> None:
 def test_plugin_maps_new_root_final_snapshot_exception_and_closes_candidate() -> None:
     plugin = _load_plugin()
     composition = importlib.import_module(
-        "film_suite_studio_core.image_core.composition_root"
+        own_name("film_suite_studio_core") + ".image_core.composition_root"
     )
     candidate = mock.Mock()
     candidate._closed = False
@@ -1567,7 +1567,7 @@ def test_root_actual_hermes_constants_resolver_rejects_post_anchor_switch() -> N
 def test_plugin_actual_hermes_constants_cache_snapshot_rejects_post_anchor_switch() -> None:
     plugin = _load_plugin()
     composition = importlib.import_module(
-        "film_suite_studio_core.image_core.composition_root"
+        own_name("film_suite_studio_core") + ".image_core.composition_root"
     )
     hermes_constants = pytest.importorskip("hermes_constants")
 
@@ -1644,7 +1644,7 @@ def test_actual_hermes_constants_resolver_failure_maps_generic_unavailable(error
 def test_plugin_actual_hermes_constants_requested_failure_maps_generic_unavailable(error_type) -> None:
     plugin = _load_plugin()
     composition = importlib.import_module(
-        "film_suite_studio_core.image_core.composition_root"
+        own_name("film_suite_studio_core") + ".image_core.composition_root"
     )
     hermes_constants = pytest.importorskip("hermes_constants")
 
@@ -1665,7 +1665,7 @@ def test_plugin_actual_hermes_constants_cached_final_failure_maps_generic_and_cl
 ) -> None:
     plugin = _load_plugin()
     composition = importlib.import_module(
-        "film_suite_studio_core.image_core.composition_root"
+        own_name("film_suite_studio_core") + ".image_core.composition_root"
     )
     hermes_constants = pytest.importorskip("hermes_constants")
 
@@ -1702,7 +1702,7 @@ def test_plugin_actual_hermes_constants_new_root_final_failure_maps_generic_and_
 ) -> None:
     plugin = _load_plugin()
     composition = importlib.import_module(
-        "film_suite_studio_core.image_core.composition_root"
+        own_name("film_suite_studio_core") + ".image_core.composition_root"
     )
     hermes_constants = pytest.importorskip("hermes_constants")
 
@@ -1731,7 +1731,7 @@ def test_plugin_actual_hermes_constants_new_root_final_failure_maps_generic_and_
 def test_plugin_factory_return_handoff_blocks_direct_close_until_return() -> None:
     plugin = _load_plugin()
     composition = importlib.import_module(
-        "film_suite_studio_core.image_core.composition_root"
+        own_name("film_suite_studio_core") + ".image_core.composition_root"
     )
     with tempfile.TemporaryDirectory() as temporary:
         home = Path(temporary) / "home"

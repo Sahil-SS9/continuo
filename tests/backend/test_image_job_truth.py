@@ -23,7 +23,7 @@ from unittest import mock
 import httpx
 from fastapi import FastAPI
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 from tests.backend.test_image_picture_route import _png
 
 SCHEMA = "studio.image-producer-operation/1"
@@ -41,9 +41,9 @@ class JobTruthTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         base = Path(tmp.name)
         home = base / "hermes-home"
-        composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
-        self.adapter_module = importlib.import_module("film_suite_generation.krea2_create_adapter")
-        self.client_module = importlib.import_module("film_suite_generation.comfyui_client")
+        composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
+        self.adapter_module = importlib.import_module(own_name("film_suite_generation") + ".krea2_create_adapter")
+        self.client_module = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
         for target, name in ((self.api, "_active_hermes_home"), (composition, "_active_hermes_home")):
             patch = mock.patch.object(target, name, return_value=home)
             patch.start(); self.addCleanup(patch.stop)
@@ -214,8 +214,8 @@ class JobTruthTests(unittest.TestCase):
         self.assertGreaterEqual(row["finished_at"], row["created_at"])
 
     def test_time_columns_migrate_onto_an_existing_ledger_without_touching_rows(self) -> None:
-        store_module = importlib.import_module("film_suite_generation.image_job_store")
-        contract = importlib.import_module("film_suite_generation.image_contract")
+        store_module = importlib.import_module(own_name("film_suite_generation") + ".image_job_store")
+        contract = importlib.import_module(own_name("film_suite_generation") + ".image_contract")
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             path = Path(tmp) / "ledger.sqlite3"
             store = store_module.ImageProducerJobStore(path)

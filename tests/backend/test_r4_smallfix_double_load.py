@@ -34,7 +34,7 @@ _TWICE = """
     from pathlib import Path
     from unittest import mock
     sys.path.insert(0, os.getcwd())
-    from tests.backend.helpers import add_hermes_agent_to_sys_path
+    from tests.backend.helpers import add_hermes_agent_to_sys_path, own_name
     add_hermes_agent_to_sys_path()
     spellings = [sys.argv[1], sys.argv[2]]
     assert spellings[0] != spellings[1] and os.path.samefile(*spellings), spellings
@@ -47,7 +47,7 @@ _TWICE = """
         spec.loader.exec_module(module)
         loads.append(module)
     first, second = loads
-    current = sys.modules["film_suite_studio_core.image_core.composition_root"]
+    current = sys.modules[own_name("film_suite_studio_core") + ".image_core.composition_root"]
     facts = {"first_bound_is_current": first._image_film_composition_module is current,
              "second_bound_is_current": second._image_film_composition_module is current,
              "classes_differ": first._ImageFilmCompositionError is not second._ImageFilmCompositionError}

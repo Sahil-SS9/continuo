@@ -9,14 +9,14 @@ import unittest
 from types import ModuleType
 from unittest import mock
 
-from tests.backend.helpers import add_hermes_agent_to_sys_path, hermes_agent_root, repository_root
+from tests.backend.helpers import add_hermes_agent_to_sys_path, hermes_agent_root, repository_root, own_name
 
 
-_GENERATION_PACKAGE = "film_suite_generation"
-_STUDIO_CORE_PACKAGE = "film_suite_studio_core"
-_MUSIC_CORE_PACKAGE = "film_suite_music_core"
+_GENERATION_PACKAGE = own_name("film_suite_generation")
+_STUDIO_CORE_PACKAGE = own_name("film_suite_studio_core")
+_MUSIC_CORE_PACKAGE = own_name("film_suite_music_core")
 _PLUGIN_MODULE = "hermes_dashboard_plugin_film-suite"
-_MUSIC_MODULE = "film_suite_music_analysis"
+_MUSIC_MODULE = own_name("film_suite_music_analysis")
 
 
 class TopLevelRouteLoaderTests(unittest.TestCase):

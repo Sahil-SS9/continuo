@@ -27,7 +27,7 @@ from fastapi import FastAPI
 
 from tests.backend import test_image_edit as support
 from tests.backend.engine_inputs import declare_sent
-from tests.backend.helpers import repository_root
+from tests.backend.helpers import repository_root, own_name
 
 GENERAL, IDENTITY, CREATE = "krea2-general-edit-v2", "krea2-identity-edit-v2", "anima-turbo-create-v1"
 GENERAL_LORA = "krea2\\krea2_general_edit_v2.safetensors"  # pinned, written on Windows
@@ -148,9 +148,9 @@ class _Routes(support.RouteTests):
         self.api = support.Modules.load()
         self.tmp = tempfile.TemporaryDirectory()
         home = Path(self.tmp.name) / "home"
-        self.composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
-        krea = importlib.import_module("film_suite_generation.krea2_create_adapter")
-        self.endpoint = importlib.import_module("film_suite_generation.comfy_endpoint")
+        self.composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
+        krea = importlib.import_module(own_name("film_suite_generation") + ".krea2_create_adapter")
+        self.endpoint = importlib.import_module(own_name("film_suite_generation") + ".comfy_endpoint")
         self.engine = _Engine(self.system, self.separator)
         self.apple = support._picture(1024, 1024)
         self.engine.pictures["ComfyUI_temp_src_.png"] = support._png_rgb(self.apple)
@@ -219,7 +219,7 @@ class _Routes(support.RouteTests):
         sent = self.engine.posted[0]["prompt"]
         self.assertEqual(sent["13"]["inputs"]["lora_name"], self.spelled(lora))
         # The rest of the pinned graph goes as the adapter compiles it; only the model file is spelled for the engine.
-        workflow = importlib.import_module("film_suite_generation.image_workflow_contract")
+        workflow = importlib.import_module(own_name("film_suite_generation") + ".image_workflow_contract")
         compiled = workflow.compiler(target).compile(self.workflow(target, references=[{"image": sent["5"]["inputs"]["image"], "role": "target"}]))
         self.assertEqual(compiled["13"]["inputs"]["lora_name"], lora)
         self.assertEqual({**sent, "13": {**sent["13"], "inputs": {**sent["13"]["inputs"], "lora_name": lora}}}, compiled)

@@ -58,10 +58,11 @@ _TIMESTAMP_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]
 
 def _load_producer_contract() -> Any:
     accepted_path = (Path(__file__).resolve().parents[2] / "generation" / "image_contract.py").resolve()
+    package = _lazy_module.own_name("film_suite_generation")
     try:
-        module = importlib.import_module("film_suite_generation.image_contract")
+        module = importlib.import_module(package + ".image_contract")
     except ModuleNotFoundError as exc:
-        if exc.name not in {"film_suite_generation", "film_suite_generation.image_contract"}:
+        if exc.name not in {package, package + ".image_contract"}:
             raise
     else:
         module_path = getattr(module, "__file__", None)

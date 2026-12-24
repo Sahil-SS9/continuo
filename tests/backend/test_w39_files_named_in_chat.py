@@ -22,7 +22,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from tests.backend.helpers import load_repository_plugin_api, repository_root
+from tests.backend.helpers import load_repository_plugin_api, repository_root, own_name
 from tests.backend.test_agent_route_tools import load_tools
 
 
@@ -31,7 +31,7 @@ def env(tmp_path):
     api = load_repository_plugin_api()
     ffmpeg = str(api.FFMPEG_PATH)
     home = tmp_path / "home"
-    composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
+    composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
     downloads = tmp_path / "Downloads"  # the artist's own folder, never approved
     downloads.mkdir()
     Image.fromarray(np.full((96, 160, 3), 120, np.uint8)).save(downloads / "harbour still.png")

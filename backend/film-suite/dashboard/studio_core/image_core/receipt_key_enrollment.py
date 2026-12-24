@@ -148,17 +148,18 @@ class ReceiptKeyEnrollmentResult:
 # package and in the repository's synthetic test package topology.
 
 def _load_path_boundary() -> ModuleType:
-    for name, module in tuple(sys.modules.items()):
-        if name.endswith(".path_boundary") and hasattr(module, "_profile_identity_lock"):
-            return module
     package = __package__ or ""
-    if "." in package:
+    if "." in package:  # first: any other registered one may be the module of another plugin copy
         parent = package.rsplit(".", 1)[0]
         try:
             return importlib.import_module(f"{parent}.path_boundary")
         except ImportError:
             pass
     path = Path(__file__).parent.parent / "path_boundary.py"
+    for name, module in tuple(sys.modules.items()):
+        if (name.endswith(".path_boundary") and hasattr(module, "_profile_identity_lock")
+                and getattr(module, "__file__", None) == str(path)):
+            return module
     spec = importlib.util.spec_from_file_location(
         "_receipt_key_enrollment_path_boundary", path
     )

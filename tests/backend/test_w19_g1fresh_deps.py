@@ -50,7 +50,7 @@ _CHILD = textwrap.dedent(
         loader.installed_in_selected_environment = lambda missing: True
         paths = sorted({getattr(r, "path", "") for r in mod.router.routes})
         out = {"ok": True, "routes": len(paths), "paths": paths}
-        stems = sys.modules.get("film_suite_audio_stems")
+        stems = sys.modules.get(mod._lazy_module.own_name("film_suite_audio_stems"))
         out["stems_has_api"] = bool(stems is not None and hasattr(stems, "SPLITS"))
         try:
             from fastapi.testclient import TestClient

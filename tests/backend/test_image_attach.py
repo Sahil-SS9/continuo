@@ -12,10 +12,10 @@ import unittest
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
-from tests.backend.helpers import repository_root
+from tests.backend.helpers import repository_root, own_name
 
 
-_GENERATION_PACKAGE = "film_suite_generation"
+_GENERATION_PACKAGE = own_name("film_suite_generation")
 _IMAGE_CORE_PACKAGE = "u4b_attach_test_core"
 
 

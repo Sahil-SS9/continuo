@@ -25,7 +25,7 @@ import tests.backend.test_routes as _routes_tests
 import tests.backend.test_w46_queue_video_line as _line
 from tests.backend import test_image_edit as support
 from tests.backend.test_job_stays_on_its_engine import _Engine
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 
 run_async = _routes_tests.run_async
 A, B = "http://127.0.0.1:18101", "http://127.0.0.1:18102"
@@ -56,7 +56,7 @@ class VideoTakeTests(unittest.TestCase):
     def setUp(self) -> None:
         # The fixture drops the loaded generation package; the classes and files after this one find it as it was.
         self.kept_modules = {name: module for name, module in sys.modules.items()
-                             if name == "film_suite_generation" or name.startswith("film_suite_generation.")}
+                             if name == own_name("film_suite_generation") or name.startswith(own_name("film_suite_generation") + ".")}
         self.env = mock.patch.dict(os.environ, {"FILM_SUITE_COMFY_URL": A})
         self.env.start()
         self.addCleanup(self.env.stop)

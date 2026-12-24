@@ -24,6 +24,7 @@ from PIL import Image
 
 from tests.backend.p5_prj_roots_fixture import approve_for_test
 from tests.backend.test_image_edit import SCOPE, Modules
+from tests.backend.helpers import own_name
 
 ROUTE = "/projects/image-producer/import"
 
@@ -49,7 +50,7 @@ class ImportRootsTests(unittest.IsolatedAsyncioTestCase):
         created = self.recent.create_project(self.project, "Harbour", approved_roots=[str(self.sound)])
         self.pid = created["project"]["project_id"]
         (self.project / "media").mkdir(exist_ok=True)
-        self.composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
+        self.composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
         self.patches = [mock.patch.object(self.api, "_active_hermes_home", return_value=self.home),
                         mock.patch.object(self.composition, "_active_hermes_home", return_value=self.home),
                         mock.patch.object(self.api, "_recent_project_store_factory", return_value=self.recent),

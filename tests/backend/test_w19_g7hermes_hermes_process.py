@@ -24,7 +24,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 from tests.backend.test_agent_route_tools import load_tools
 from tests.backend.test_image_picture_route import _png
 
@@ -46,7 +46,7 @@ class HermesProcessImageTests(unittest.TestCase):
         local.mkdir()
         patch = mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local)})
         patch.start(); self.addCleanup(patch.stop)
-        composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
+        composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
         for target, name in ((self.api, "_active_hermes_home"), (composition, "_active_hermes_home")):
             patch = mock.patch.object(target, name, return_value=self.home)
             patch.start(); self.addCleanup(patch.stop)

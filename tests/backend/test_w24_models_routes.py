@@ -18,7 +18,7 @@ from unittest import mock
 import httpx
 from fastapi import FastAPI
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, own_name
 
 SCHEMA = "studio.image-producer-operation/1"
 SCRATCH = "film_owner:scratch"
@@ -31,7 +31,7 @@ class W24ModelsRouteTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.api = load_repository_plugin_api()
-        cls.spec = importlib.import_module("film_suite_generation.krea2_render_spec")
+        cls.spec = importlib.import_module(own_name("film_suite_generation") + ".krea2_render_spec")
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -42,10 +42,10 @@ class W24ModelsRouteTests(unittest.TestCase):
             (self.models / folder).mkdir(parents=True, exist_ok=True)
             (self.models / folder / name).write_bytes(b"x")
         home = self.tmp / "hermes-home"
-        composition = importlib.import_module("film_suite_studio_core.image_core.composition_root")
+        composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")
         self.composition = composition
-        adapter_module = importlib.import_module("film_suite_generation.krea2_create_adapter")
-        client_module = importlib.import_module("film_suite_generation.comfyui_client")
+        adapter_module = importlib.import_module(own_name("film_suite_generation") + ".krea2_create_adapter")
+        client_module = importlib.import_module(own_name("film_suite_generation") + ".comfyui_client")
         availability = getattr(self.spec, "_availability", None)
         if availability is not None:
             availability.forget_live()

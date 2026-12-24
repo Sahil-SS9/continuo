@@ -29,6 +29,14 @@ def facade(folder, name):
 def parts(api):
     """Every module of ``api`` that loads on first use, by what it is."""
     out = {"timeline " + n: api._timeline_module(n) for n in ("document", "schema", "ops", "resolver", "words")}
+    package = api._image_contract_module().__package__
+    out.update({"generation " + n: importlib.import_module(package + "." + n)
+                for n in ("image_contract", "krea2_render_spec", "image_job_store", "comfy_endpoint", "open_takes")})
+    composition = api._image_film_composition_module
+    out.update({"studio core": api.studio_core, "music core": api.music_core, "composition": composition,
+                "profile lock": sys.modules[composition.ReceiptKeyEnrollment.__module__].path_boundary,
+                "binding contract": sys.modules[composition.FilmBindingStore.__module__],
+                "h3 table": api._h3c_module.H3_MP, "h3 samplers": api._h3c_module.H3_SAMPLING})
     out.update({"script " + n: api._script_module(n) for n in ("ops", "store")})
     out.update({"planning": api._planning_module("shot_plan"), "export": api._timeline_export_package(),
                 "control": api._control_package(), "chain": api.studio_core.ProjectStore._chain_module(),
@@ -100,12 +108,97 @@ print(json.dumps({key: [a.get("http_status"), a["ok"], a.get("error")] for key, 
     assert answers == {key: [200, True, None] for key in ("sample", "read", "swap", "trim", "marker")}
 
 
+def test_the_plain_names_stay_free_for_earlier_releases(tmp_path):
+    """A release up to 1.2.14 takes the module it finds under a plain name for its own, whoever loaded it."""
+    left = _run(tmp_path, '''
+parts(facade(sys.argv[1], "copy_one"))
+plain = ("generation", "studio_core", "music_core", "take_owner", "audio_stems", "audio_effects", "song_map", "voice_store",
+         "voice_runner", "voice_targets", "music_gen_runner", "music_gen_targets", "scene_engine", "camera_flow", "video_steps")
+print(json.dumps([n for n in sys.modules if n.split(".")[0] in {"film_suite_" + p for p in plain}]))
+''', PLUGIN)
+    assert left == []
+
+
+def test_each_profile_keeps_its_backend_while_the_other_is_used(tmp_path, earlier):
+    """A backend holds running work in memory: a stem separation was lost as soon as the other profile called a tool."""
+    seen = _run(tmp_path, '''
+def tools(folder, name):
+    spec = importlib.util.spec_from_file_location(name, Path(folder) / "agent_tools.py")
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    return module
+one, two = tools(sys.argv[1], "tools_one"), tools(sys.argv[2], "tools_two")
+first, second = one.backend_api(), two.backend_api()
+first._AUDIO_STEMS_JOBS["stems_1"] = {"state": "running"}
+print(json.dumps({"kept": [one.backend_api() is first, two.backend_api() is second, one.backend_api() is first],
+                  "apart": first is not second, "work": list(one.backend_api()._AUDIO_STEMS_JOBS)}))
+''', earlier, PLUGIN)
+    assert seen == {"kept": [True, True, True], "apart": True, "work": ["stems_1"]}
+
+
+def test_a_follower_of_one_copy_does_not_end_the_other_copys(tmp_path, earlier):
+    """Each profile has its own ledger, so each copy follows its own; a reload of the same copy finds the running one."""
+    seen = _run(tmp_path, '''
+def states(api): return api._IMAGE_FOLLOW, api._vt_state(), api._vq_tomb_watch_state()
+one, two = facade(sys.argv[1], "copy_one"), facade(sys.argv[2], "copy_two")
+again = facade(sys.argv[1], "copy_one_reloaded")
+print(json.dumps({"apart": [a is not b for a, b in zip(states(one), states(two))],
+                  "same": [a is b for a, b in zip(states(one), states(again))],
+                  "claims": one._vq_claims_here() is two._vq_claims_here(), "client": one._comfy_endpoint_module._STATE is two._comfy_endpoint_module._STATE}))
+''', earlier, PLUGIN)
+    assert seen == {"apart": [True] * 3, "same": [True] * 3, "claims": True, "client": True}
+
+
+@pytest.mark.parametrize("starter", ["line", "step", "settle"])
+def test_background_work_on_takes_keeps_the_profile(tmp_path, starter):
+    """One Hermes process serves several profiles, and a thread starts without the caller's: the waiting line looked for
+    a take's project in the profile of the process, did not find it and ended the take."""
+    seen = _run(tmp_path, '''
+import contextvars, threading
+import hermes_constants
+api, asked = facade(sys.argv[1], "one_copy"), sys.argv[2]
+name, seen, done = contextvars.ContextVar("name", default="nothing"), [], threading.Event()
+def look():
+    seen.extend([Path(hermes_constants.get_hermes_home()).name, name.get()]); done.set()
+async def step(): look()
+def work():
+    name.set("of the request"); hermes_constants.set_hermes_home_override(sys.argv[3])
+    if asked == "line": api._take_wake(threading.Lock(), {"active": False}, [], look, "test")
+    elif asked == "step":
+        api._vq_step = step; api._vq_run_step()
+    else: api._vq_run(step(), 30)
+contextvars.Context().run(work)
+assert done.wait(30)
+print(json.dumps(seen))
+''', PLUGIN, starter, tmp_path / "second-profile")
+    assert seen == ["second-profile", "nothing"]
+
+
+def test_the_backend_from_before_an_update_does_not_serve_the_new_tools(tmp_path, earlier):
+    seen = _run(tmp_path, '''
+folder = Path(sys.argv[1])
+def tools(name):
+    spec = importlib.util.spec_from_file_location(name, folder / "agent_tools.py")
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    return module
+before = tools("before").backend_api()
+same = tools("again").backend_api()
+manifest = folder / "plugin.yaml"
+manifest.write_text(manifest.read_text(encoding="utf-8").replace("version: ", "version: 9."), encoding="utf-8")
+after = tools("after").backend_api()
+print(json.dumps({"same release": same is before, "next release": after is before}))
+''', earlier)
+    assert seen == {"same release": True, "next release": False}
+
+
 def test_an_update_in_the_same_folder_runs_its_new_files(tmp_path, earlier):
     done = _run(tmp_path, '''
 folder, plugin = map(Path, sys.argv[1:])
 one = parts(facade(folder, "before_the_update"))
 for relative in ("dashboard/timeline/place_jobs.py", "dashboard/timeline/ops.py"):
     (folder / relative).write_bytes((plugin / relative).read_bytes())
+for table in ("h3_megapixels.py", "h3_samplers.py"):
+    with (folder / "dashboard" / "generation" / table).open("a", encoding="utf-8") as file:
+        file.write("\\n# the next release\\n")
 manifest = folder / "plugin.yaml"
 manifest.write_text(manifest.read_text(encoding="utf-8").replace("version: ", "version: 9."), encoding="utf-8")
 api = facade(folder, "after_the_update")

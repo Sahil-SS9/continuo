@@ -20,7 +20,7 @@ import pytest
 import yaml
 from fastapi import FastAPI
 
-from tests.backend.helpers import load_repository_plugin_api, repository_root
+from tests.backend.helpers import load_repository_plugin_api, repository_root, own_name
 
 ROOT = repository_root()
 GEN = ROOT / "backend" / "film-suite" / "dashboard" / "generation"
@@ -276,7 +276,7 @@ def test_comfyui_client_submit_notes_the_use(idle, monkeypatch):
     import importlib
     api = load_repository_plugin_api()  # noqa: F841 - the generation package on sys.path
     package = api._GENERATION_PACKAGE_NAME if hasattr(api, "_GENERATION_PACKAGE_NAME") else None
-    client_module = importlib.import_module((package or "film_suite_generation") + ".comfyui_client")
+    client_module = importlib.import_module((package or own_name("film_suite_generation")) + ".comfyui_client")
     holder = sys.modules["film_suite_engine_idle_state"]
     holder.used = False
 
