@@ -54,6 +54,7 @@ class BridgeJobAuthorTests(unittest.IsolatedAsyncioTestCase):
         env.start()
         self.addCleanup(env.stop)
         start_backend_fresh()
+        self.addCleanup(start_backend_fresh)  # other files use the kept backend; bound to this home it refuses them
         self.scene = support.RouteTests()  # /image/edit on a real composition root with a fake engine
         await self.scene.asyncSetUp()
         self.api = self.scene.api
