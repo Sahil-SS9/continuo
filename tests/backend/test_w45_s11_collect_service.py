@@ -18,6 +18,7 @@ import unittest
 from unittest import mock
 
 from tests.backend import test_image_ready_collect as rc
+from tests.backend.helpers import fetch_lock_free
 
 
 class CollectServiceTests(unittest.TestCase):
@@ -96,9 +97,8 @@ class CollectServiceTests(unittest.TestCase):
         row = next(r for r in answer["jobs"] if r["job_id"] == job_id)
         self.assertEqual((row["raw_state"], row["collect_error"]), ("ready", "TimeoutError"))
         self.assertEqual(self.ledger_state(self.project_scope, job_id)["state"], "ready", "tried again on the next call")
-        lock = self.handoff(self.project_scope).result_services()[0]._locks[job_id]
-        self.assertTrue(lock.acquire(False), "the cut fetch holds no lock")
-        lock.release()
+        collector = self.handoff(self.project_scope).result_services()[0]
+        self.assertTrue(fetch_lock_free(collector, job_id), "the cut fetch holds no lock")
 
     def test_a_provider_timeout_keeps_its_own_label(self) -> None:
         self.api._ready_collect_record("job", TimeoutError("provider read timed out"))

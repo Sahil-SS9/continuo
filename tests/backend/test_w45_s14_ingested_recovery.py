@@ -10,6 +10,7 @@ Real root, ledger and ingestor; only the provider is faked. Never contacts Comfy
 """
 from __future__ import annotations
 
+import sys
 import unittest
 from unittest import mock
 
@@ -61,7 +62,7 @@ class IngestedRecoveryTests(unittest.TestCase):
         patch.start(); self.addCleanup(patch.stop)
         self.api._READY_COLLECT_LAST_TRY.clear()
         self.forget_descriptors(self.project_scope)
-        self.handoff(self.project_scope).result_services()[0]._locks.clear()
+        sys.modules["_film_suite_picture_fetch_v1"].locks[1].clear()
         self.views_before = len(self.views)
         self.now[0] += 1_000
 

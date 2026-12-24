@@ -160,6 +160,28 @@ def start_backend_fresh() -> None:
                 state[name].clear()
 
 
+def fetch_lock_free(collector, job_id: str) -> bool:
+    """Whether the next caller gets the picture collector's lock of this job, asked the way that caller asks (on a
+    thread of its own, so it works with and without a running loop)."""
+    import threading
+
+    answer: list[bool] = []
+
+    async def take() -> None:
+        try:
+            (await asyncio.wait_for(collector._hold(job_id), 0.2)).release()
+        except asyncio.TimeoutError:
+            answer.append(False)
+        else:
+            answer.append(True)
+
+    asker = threading.Thread(target=asyncio.run, args=(take(),), daemon=True)
+    asker.start()
+    asker.join(10)
+    assert answer, "the lock question did not end"
+    return answer[0]
+
+
 def run_async(awaitable):
     return asyncio.run(awaitable)
 

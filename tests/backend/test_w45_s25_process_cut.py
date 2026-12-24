@@ -29,7 +29,7 @@ def child(home, project, project_id, scope, job_id, provider, marker, cut):
     local = Path(os.environ['LOCALAPPDATA']).resolve()
     assert local == Path(os.environ['FILM_SUITE_TEST_SESSION_RECORDS']).resolve() and local.is_relative_to(temp), (temp, local)
     assert Path(home).resolve().is_relative_to(temp)
-    from tests.backend.helpers import load_repository_plugin_api
+    from tests.backend.helpers import fetch_lock_free, load_repository_plugin_api
     import httpx
     from fastapi import FastAPI
     api = load_repository_plugin_api()
@@ -94,10 +94,7 @@ def child(home, project, project_id, scope, job_id, provider, marker, cut):
                 result = asyncio.run(look())
             if cut == 'look':
                 # The recovered collector and the real cross-process project lock are not left held.
-                lock = collector._locks.get(job_id)
-                assert lock is None or lock.acquire(False)
-                if lock is not None:
-                    lock.release()
+                assert fetch_lock_free(collector, job_id)
                 print('RESULT ' + json.dumps(result), flush=True)
         finally:
             root.close()

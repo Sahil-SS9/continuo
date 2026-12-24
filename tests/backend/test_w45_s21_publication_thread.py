@@ -23,6 +23,7 @@ from unittest import mock
 import httpx
 
 from tests.backend import test_w45_s17_request_publication as s17
+from tests.backend.helpers import fetch_lock_free
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -80,15 +81,15 @@ class PublicationThreadTests(s17.RequestPublicationTests):
         async def cut():
             with self.assertRaises(asyncio.TimeoutError):
                 await asyncio.wait_for(collector.collect("job", None), 0.1)
-            self.assertFalse(collector._locks["job"].acquire(False), "the publishing thread still holds the job")
+            self.assertFalse(fetch_lock_free(collector, "job"), "the publishing thread still holds the job")
         asyncio.run(cut())  # the loop is gone while the thread still publishes
         self.assertEqual(len(threads), 1)
         self.assertTrue(threads[0].daemon and threads[0] is not threading.main_thread())
-        self.assertFalse(collector._locks["job"].acquire(False), "held after the loop closed")
+        self.assertFalse(fetch_lock_free(collector, "job"), "held after the loop closed")
         release.set()
         threads[0].join(5)
         self.assertFalse(threads[0].is_alive())
-        self.assertTrue(collector._locks["job"].acquire(False), "released by the thread once it ended")
+        self.assertTrue(fetch_lock_free(collector, "job"), "released by the thread once it ended")
 
     def test_a_failed_publication_reaches_the_caller_and_releases(self) -> None:
         def ingest():
@@ -96,7 +97,7 @@ class PublicationThreadTests(s17.RequestPublicationTests):
         collector = self.collector(ingest)
         with self.assertRaises(OSError):
             asyncio.run(collector.collect("job", None))
-        self.assertTrue(collector._locks["job"].acquire(False))
+        self.assertTrue(fetch_lock_free(collector, "job"))
 
     def test_the_list_deadline_waits_for_a_publication_already_running(self) -> None:
         # The call's timeout stops a fetch, never a publication that has begun: the disclosure "that call waits for it".
@@ -112,7 +113,7 @@ class PublicationThreadTests(s17.RequestPublicationTests):
         code = textwrap.dedent("""
             import asyncio, importlib, sys, threading
             sys.path.insert(0, %r)
-            from tests.backend.helpers import load_repository_plugin_api
+            from tests.backend.helpers import fetch_lock_free, load_repository_plugin_api
             api = load_repository_plugin_api()
             mod = importlib.import_module(api._image_contract_module().__package__ + ".image_collect")
             never = threading.Event()
@@ -137,7 +138,7 @@ class PublicationThreadTests(s17.RequestPublicationTests):
                 except asyncio.TimeoutError:
                     pass
                 assert started.is_set()
-                assert not collector._locks["job"].acquire(False), "the publishing thread keeps the job"
+                assert not fetch_lock_free(collector, "job"), "the publishing thread keeps the job"
             asyncio.run(main())
             alive = [t for t in threading.enumerate() if t is not threading.main_thread()]
             print("cut", [t.name for t in alive if not t.daemon], len([t for t in alive if t.daemon]) >= 1, flush=True)

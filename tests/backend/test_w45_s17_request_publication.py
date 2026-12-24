@@ -140,7 +140,7 @@ class RequestPublicationTests(recovery.IngestedRecoveryTests):
         code = textwrap.dedent("""
             import asyncio, importlib, sys, threading
             sys.path.insert(0, %r)
-            from tests.backend.helpers import load_repository_plugin_api
+            from tests.backend.helpers import fetch_lock_free, load_repository_plugin_api
             api = load_repository_plugin_api()
             mod = importlib.import_module(api._image_contract_module().__package__ + ".image_collect")
             never = threading.Event()
@@ -164,7 +164,7 @@ class RequestPublicationTests(recovery.IngestedRecoveryTests):
                     await asyncio.wait_for(collector.collect("job", {"filename": "a", "subfolder": "", "type": "temp"}), 0.2)
                 except asyncio.TimeoutError:
                     pass
-                assert collector._locks["job"].acquire(False), "a cut bring-home holds no lock"
+                assert fetch_lock_free(collector, "job"), "a cut bring-home holds no lock"
             asyncio.run(main())
             print("cut", [t.name for t in threading.enumerate() if not t.daemon and t is not threading.main_thread()], flush=True)
         """) % str(ROOT)
