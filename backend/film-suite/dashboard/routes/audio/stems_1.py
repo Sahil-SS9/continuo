@@ -154,7 +154,7 @@ def _audio_stems_start_sync(request: AudioStemsRequest) -> dict[str, Any]:
         for old in sorted(_AUDIO_STEMS_JOBS.values(), key=lambda row: row["started"])[:-_AUDIO_STEMS_KEEP]:
             if old["status"] != "running":
                 _AUDIO_STEMS_JOBS.pop(old["job_id"], None)
-    _thread.start_new_thread(_audio_stems_run, (job, source, digest))
+    _profile_thread(_audio_stems_run, (job, source, digest))
     return _audio_stems_public(job)
 
 

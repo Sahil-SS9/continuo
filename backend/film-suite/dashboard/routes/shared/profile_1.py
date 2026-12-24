@@ -20,6 +20,11 @@ def _profile_context() -> contextvars.Context:
     return context
 
 
+def _profile_thread(target: Any, args: tuple = ()) -> None:
+    """Start background work of a request in the profile of that request."""
+    _thread.start_new_thread(_profile_context().run, (target, *args))
+
+
 def _profile_home_key() -> Path | None:
     home = _active_hermes_home()
     return home.resolve() if home is not None else None

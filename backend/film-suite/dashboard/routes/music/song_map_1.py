@@ -156,7 +156,7 @@ def _song_map_start_sync(request: SongMapStartRequest) -> dict[str, Any]:
         for old in sorted(_SONG_MAP_JOBS.values(), key=lambda row: row["started"])[:-_SONG_MAP_KEEP]:
             if old["status"] != "running":
                 _SONG_MAP_JOBS.pop(old["job_id"], None)
-    _thread.start_new_thread(_song_map_run, (job, source, request.project_ref))
+    _profile_thread(_song_map_run, (job, source, request.project_ref))
     return _song_map_public(job)
 
 
@@ -224,7 +224,7 @@ def _song_map_words_migration(digest: str, stored: dict[str, Any] | None) -> dic
         job = {"job_id": f"smap_{uuid.uuid4().hex}", "track_sha256": digest, "status": "running", "progress": 0.05, "kind": "words",
                "stage": "words", "words_key": key, "result": None, "error": None, "started": time.time(), "by": _film_caller()}
         _SONG_MAP_JOBS[job["job_id"]] = job
-    _thread.start_new_thread(_song_map_words_run, (job, json.loads(json.dumps(stored)), str(vocals)))
+    _profile_thread(_song_map_words_run, (job, json.loads(json.dumps(stored)), str(vocals)))
     return job
 
 

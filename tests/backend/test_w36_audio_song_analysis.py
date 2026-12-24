@@ -40,7 +40,7 @@ def env(_api, monkeypatch, tmp_path):
     recent = _api.studio_core.RecentProjectStore(hermes_home=home)
     started: list[tuple] = []
     fake_thread = mock.Mock()
-    fake_thread.start_new_thread = lambda fn, args: started.append(args)
+    fake_thread.start_new_thread = lambda fn, args: started.append(args[1:])  # args[0]: the job, run in the profile
     patches = [
         mock.patch.object(_api, "_recent_project_store_factory", return_value=recent),
         mock.patch.object(_api, "_project_store_factory", return_value=recent.project_store),

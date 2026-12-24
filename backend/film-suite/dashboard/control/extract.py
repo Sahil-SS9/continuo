@@ -21,6 +21,7 @@ the store folder in, so the tests drive it with a fake ComfyUI.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import json
 import math
@@ -592,7 +593,7 @@ class ControlService:
         def run() -> None:
             with self.lock:
                 asyncio.run(self._run(job, store, source, range_in, range_out))
-        thread = threading.Thread(target=run, name=f"control-{job.job_id}", daemon=True)
+        thread = threading.Thread(target=contextvars.copy_context().run, args=(run,), name=f"control-{job.job_id}", daemon=True)
         self.threads[job.job_id] = thread
         thread.start()
         return job

@@ -640,7 +640,7 @@ async def models_download_start(request: ModelDownloadStartRequest) -> Any:
             _DL_LINE["waiting"].append((engine_key, key, job))
             started.append(key)
         if started and _DL_LINE["thread"] is None:
-            thread = _dl_threading.Thread(target=_dl_line, name="film-suite-model-download", daemon=True)
+            thread = _dl_threading.Thread(target=_profile_context().run, args=(_dl_line,), name="film-suite-model-download", daemon=True)
             _DL_LINE["thread"] = thread
             thread.start()
     return await _dl_answer(plan_wanted=False, started=started)

@@ -353,7 +353,7 @@ def _audio_effects_start_sync(request: AudioEffectsStartRequest) -> dict[str, An
         for old in sorted(_AUDIO_EFFECTS_JOBS.values(), key=lambda row_: row_["started"])[:-_AUDIO_EFFECTS_KEEP]:
             if old["status"] != "running":
                 _AUDIO_EFFECTS_JOBS.pop(old["job_id"], None)
-    _thread.start_new_thread(_audio_effects_run, (job, engine, source, source_info, digest))
+    _profile_thread(_audio_effects_run, (job, engine, source, source_info, digest))
     return _audio_effects_public(job)
 
 

@@ -255,7 +255,7 @@ def _music_analyse_start_sync(request: MusicAnalyseStartRequest) -> dict[str, An
         for old in sorted(_MUSIC_JOBS.values(), key=lambda row: row["started"])[:-_MUSIC_JOBS_KEEP]:
             if old["status"] != "running":
                 _MUSIC_JOBS.pop(old["job_id"], None)
-    _thread.start_new_thread(_music_job_run, (job, source))
+    _profile_thread(_music_job_run, (job, source))
     return _music_job_public(job)
 
 

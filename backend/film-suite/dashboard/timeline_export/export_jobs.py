@@ -21,6 +21,7 @@ finishes or fails or finished jobs are cleared, ``cancelled`` when it is stopped
 """
 from __future__ import annotations
 
+import contextvars
 import asyncio
 import json
 import os
@@ -576,7 +577,7 @@ class ExportJobs:
 
         # Own thread, not the loop's executor: a job outlives the request (and
         # asyncio.run's executor shutdown would otherwise block until it ends).
-        thread = threading.Thread(target=run, name=f"timeline-export-{job.id}", daemon=True)
+        thread = threading.Thread(target=contextvars.copy_context().run, args=(run,), name=f"timeline-export-{job.id}", daemon=True)
         job.task = thread
         snap = self.snapshot(job)
         self._announce([job.id], "submitted", project_id)

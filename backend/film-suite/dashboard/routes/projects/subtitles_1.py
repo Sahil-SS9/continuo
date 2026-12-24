@@ -382,7 +382,7 @@ async def projects_subtitles_transcribe(request: SubtitlesTranscribeRequest) -> 
         finally:
             job["done"].release()
 
-    _thread.start_new_thread(run, ())
+    _profile_thread(run, ())
     if request.wait_ms:
         await asyncio.to_thread(job["done"].acquire, True, request.wait_ms / 1000.0) and job["done"].release()
     return {"ok": job["state"] != "failed", "reason_code": job["error"]["code"] if job["error"] else None, **_subtitles_job_public(job)}

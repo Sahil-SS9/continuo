@@ -37,6 +37,8 @@ tests/backend/test_engine_installer_sources.py::SongInstallerSourcesTest::test_s
 tests/backend/test_engine_model_paths.py | core | runs on the core machine (nothing beyond ci/requirements.txt); a stand-in engine on 127.0.0.1
 tests/backend/test_engine_model_paths_routes.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_export_stored_cut.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
+tests/backend/test_background_threads_keep_profile.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
+tests/backend/test_background_threads_keep_profile.py::test_every_background_start_keeps_the_profile_or_is_listed | core | runs on the core machine (nothing beyond ci/requirements.txt)
 tests/backend/test_two_copies_one_process.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_two_copies_one_process.py::test_a_name_belongs_to_one_folder_and_one_release | core | runs on the core machine (nothing beyond ci/requirements.txt)
 tests/backend/test_facade_gate.py::test_the_dashboard_and_a_tool_call_load_the_backend_at_the_same_moment | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages

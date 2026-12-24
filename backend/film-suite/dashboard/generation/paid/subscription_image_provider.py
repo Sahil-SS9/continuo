@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextvars
 import copy
 import hashlib
 import io
@@ -475,7 +476,8 @@ class SubscriptionImageRuntime:
             return {"kind": "accepted", "provider_prompt_id": self.prompt_id(image_producer_job_id)}
         self.runs[image_producer_job_id] = {"state": "running", "target_id": request_snapshot["target_id"], "requests": 0}
         snapshot = copy.deepcopy(dict(request_snapshot))
-        self.tasks[image_producer_job_id] = asyncio.get_running_loop().run_in_executor(None, self._run, image_producer_job_id, snapshot)
+        self.tasks[image_producer_job_id] = asyncio.get_running_loop().run_in_executor(
+            None, contextvars.copy_context().run, self._run, image_producer_job_id, snapshot)  # in the profile of the request
         return {"kind": "accepted", "provider_prompt_id": self.prompt_id(image_producer_job_id)}
 
     async def recover_submit(self, client_request_id: str, **kwargs: Any) -> dict[str, Any]:

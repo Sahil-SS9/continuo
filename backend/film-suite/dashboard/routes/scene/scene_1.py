@@ -144,7 +144,7 @@ def _scene_analyse_sync(request: SceneAnalyseRequest) -> dict[str, Any]:
         _SCENE_JOBS[job_id] = job
         while len(_SCENE_JOBS) > _SCENE_JOBS_KEEP:
             _SCENE_JOBS.pop(next(iter(_SCENE_JOBS)))
-    _thread.start_new_thread(_scene_job_run, (job, file))
+    _profile_thread(_scene_job_run, (job, file))
     return {"job_id": job_id, "state": "running", "source": source}
 
 

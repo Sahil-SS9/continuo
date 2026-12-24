@@ -17,6 +17,7 @@ from the job record - so a caller cannot point this at another file.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import sys
 import threading
@@ -189,7 +190,7 @@ class ImageResultCollector:
             except RuntimeError:
                 pass  # the loop is gone; the publication finished and the job is released all the same
 
-        thread = threading.Thread(target=run, name="continuo-publish", daemon=True)
+        thread = threading.Thread(target=contextvars.copy_context().run, args=(run,), name="continuo-publish", daemon=True)
         thread.start()
         return future
 
