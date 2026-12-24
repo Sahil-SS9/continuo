@@ -297,7 +297,9 @@ _FLUX_PROVIDER_ID = "flux3-managed"
 # by the page's M-18 rule (defaultGenerationTarget in desktop/film-suite/src/catalog/descriptors.js): the first
 # provider whose location is local, its Frames target (keyframes_to_video, not a continuation) first, else its
 # first target. Loaded once under its own module name; never a hard-coded target name.
-_DEFAULT_TARGET_LOCK = threading.Lock()
+_DEFAULT_TARGET_LOCK = vars(sys.modules.setdefault(
+    "_film_suite_project_defaults", type(sys)("_film_suite_project_defaults")
+)).setdefault("load_lock", threading.Lock())
 _DEFAULT_TARGET: tuple[str, str] | None = None
 
 
@@ -307,7 +309,7 @@ def _default_generation_target() -> tuple[str, str]:
         if _DEFAULT_TARGET is not None:
             return _DEFAULT_TARGET
         directory = Path(__file__).resolve().parent.parent / "generation"
-        package_name = "film_suite_project_store_generation"
+        package_name = _lazy_module.own_name("film_suite_project_store_generation")
         loaded: dict[str, Any] = {}
         try:
             for leaf in ("contract", "registry"):

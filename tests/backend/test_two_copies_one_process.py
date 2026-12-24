@@ -208,6 +208,49 @@ print(json.dumps({"same": [key for key in one if two[key] is one[key]], "jobs": 
     assert done["same"] == [] and done["jobs"]
 
 
+def test_first_project_defaults_load_safely_on_two_threads(tmp_path, earlier):
+    seen = _run(tmp_path, '''
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
+from importlib.machinery import SourceFileLoader
+from threading import Event
+
+one, two = (facade(folder, name) for folder, name in zip(sys.argv[1:], ("copy_one", "copy_two")))
+one, two = (sys.modules[api.studio_core.ProjectStore.__module__] for api in (one, two))
+first_ready, second_called, release = Event(), Event(), Event()
+loaded = []
+exec_module = SourceFileLoader.exec_module
+def pause(loader, module):
+    exec_module(loader, module)
+    if module.__name__.startswith("film_suite_project_store_generation") and module.__name__.endswith(".contract"):
+        loaded.append(module.__name__)
+        if len(loaded) == 1:
+            first_ready.set()
+            assert release.wait(10)
+SourceFileLoader.exec_module = pause
+
+def second():
+    second_called.set()
+    return two._default_generation_target()
+
+with ThreadPoolExecutor(max_workers=2) as threads:
+    first = threads.submit(one._default_generation_target)
+    try:
+        assert first_ready.wait(5)
+        other = threads.submit(second)
+        assert second_called.wait(5)
+        try:
+            other.result(timeout=1)
+        except TimeoutError:
+            pass
+    finally:
+        release.set()
+    defaults = [first.result(timeout=5), other.result(timeout=5)]
+print(json.dumps({"providers": [target[0] for target in defaults], "own": len(set(loaded)),
+                  "removed": all(name not in sys.modules for name in loaded)}))
+''', earlier, PLUGIN)
+    assert seen == {"providers": ["comfyui-local"] * 2, "own": 2, "removed": True}
+
+
 def _helper(folder: Path):
     spec = importlib.util.spec_from_file_location("test_copy_helper", folder / "lazy_module.py")
     module = importlib.util.module_from_spec(spec)
