@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import os
 import shlex
+import shutil
+import subprocess
 import sys
 import tempfile
 from collections import Counter
@@ -134,6 +136,33 @@ def test_hosted_hermes_matrix_is_a_complete_file_partition() -> None:
         assert all(root_conftest.shard_of(nodeid.split('::', 1)[0], total) == index for nodeid in selected)
         collected.update(selected)
     assert collected == Counter(nodeids)
+
+
+def test_reverse_files_turns_a_file_red_that_passes_only_after_another_one(tmp_path: Path) -> None:
+    tests = tmp_path / "tests"
+    (tests / "backend").mkdir(parents=True)
+    shutil.copy(root_conftest.TESTS / "conftest.py", tests / "conftest.py")
+    for name in ("known-failures.txt", "tiers.txt", "platform-only.txt"):
+        (tests / name).write_text("", encoding="utf-8")
+    (tests / "backend" / "test_a_leaves.py").write_text(
+        "import sys\n\ndef test_leaves_a_module():\n    sys.modules['left_behind'] = sys\n", encoding="utf-8")
+    (tests / "backend" / "test_b_relies.py").write_text(
+        "seen = []\n\ndef test_first():\n    import left_behind\n    seen.append(1)\n\n"
+        "def test_second():\n    assert seen == [1]\n", encoding="utf-8")
+
+    env = {k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}
+
+    def ran(*options: str) -> list[str]:
+        run = subprocess.run([sys.executable, "-m", "pytest", "-v", "--color=no", "-p", "no:cacheprovider", "tests/backend",
+                              *options], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120)
+        return [" ".join(line.split()[:2]).removeprefix("tests/backend/") for line in run.stdout.splitlines()
+                if line.startswith("tests/backend/") and "::" in line]
+
+    leaves, first, second = ("test_a_leaves.py::test_leaves_a_module", "test_b_relies.py::test_first",
+                             "test_b_relies.py::test_second")
+    assert ran() == [f"{leaves} PASSED", f"{first} PASSED", f"{second} PASSED"]
+    # The files change places; the tests of one file do not.
+    assert ran("--reverse-files") == [f"{first} FAILED", f"{second} FAILED", f"{leaves} PASSED"]
 
 
 def test_the_private_overlay_is_opt_in_only() -> None:

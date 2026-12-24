@@ -87,6 +87,8 @@ set up as in `.github/workflows/ci.yml`; `local` needs a GPU, ComfyUI, model fil
 material or a browser UI run, and never runs in CI. A new test that needs more than `core` gets a line in
 `tests/tiers.txt`. `tests/known-failures.txt` lists known reds (test id | cause | fix or delete): they run and are
 reported but do not fail CI. Never add a line to hide a failure you caused; remove the line when you fix the test.
+Add `--reverse-files` to a `ci/run-tier.sh` command to run its files in reverse name order: a test that depends on what
+another file's tests leave behind turns red.
 
 ## Change one area
 

@@ -10,6 +10,8 @@ Each test gets exactly one tier marker, by what it needs from the machine:
 The tier of a test comes from ``tests/tiers.txt`` (longest matching node-id prefix wins); a test that is not listed
 there is ``core``. Select a tier with pytest's marker filter, for example ``pytest tests/backend -m core``.
 ``--shard=I/N`` runs one of N parts of the selection (split by test file), so CI can run a long tier as several jobs.
+``--reverse-files`` runs the selected files in reverse name order: a test that depends on what another file's tests leave
+behind turns red. What a file does while it is imported is there in both orders; running the dependent file alone shows that.
 
 ``tests/known-failures.txt`` lists known red tests. A listed test still runs and is reported (XFAIL while red,
 XPASS once it passes again); it does not fail the run. The list is not a place to hide a new failure: every line names
@@ -277,6 +279,8 @@ def pytest_ignore_collect(collection_path, config):
 def pytest_addoption(parser):
     parser.addoption("--shard", default="", metavar="I/N",
                      help="run only the test files of shard I of N (a stable split by file path)")
+    parser.addoption("--reverse-files", action="store_true",
+                     help="run the test files in reverse name order (finds tests that depend on another file's leftovers)")
 
 
 def pytest_configure(config):
@@ -307,6 +311,10 @@ def pytest_collection_modifyitems(config, items):
         if other:
             items[:] = [item for item in items if shard_of(item.nodeid, count) == index]
             config.hook.pytest_deselected(items=other)
+    if config.getoption("reverse_files", False):
+        # Sorted, not turned round: a worker of scripts/run-tests-parallel.py gets its files in this order already. The
+        # sort is stable, so the tests of one file keep theirs.
+        items.sort(key=lambda item: item.nodeid.split("::", 1)[0], reverse=True)
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):

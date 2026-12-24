@@ -5,6 +5,7 @@
 #   ci/run-tier.sh "core or media"
 #   ci/run-tier.sh "core" tests/backend/test_project_store.py
 #   ci/run-tier.sh "hermes" --shard=2/3
+#   ci/run-tier.sh "core" --reverse-files        (the files in reverse name order)
 #
 # Every folder the tests may write to (Hermes home, local records, temp) is created under CI_SCRATCH (default: the
 # runner's temp folder), never in your own Hermes home. Tiers: tests/conftest.py. Known failures: tests/known-failures.txt.
