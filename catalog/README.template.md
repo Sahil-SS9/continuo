@@ -94,6 +94,9 @@ you changed the scene or the cut since then, the edit is refused and nothing is 
   happened with a single version of Continuo. Stem separations and song maps in progress survive a change of profile,
   and finished pictures are collected for each profile. A Continuo backend that is open for one profile refuses a
   request from another one.
+- **Background work keeps its profile.** Song maps, subtitles, stems, effects, downloads and exports, among others, used
+  the profile Hermes was started with, also when another one had asked. Song maps and subtitles looked for the project
+  there, and GPT Image could use the wrong sign-in.
 - **New projects.** Two projects created at the same moment no longer disturb each other.
 - **Errors with a reason.** A malformed cut edit is refused and says which edit it was. On the project routes, a full
   disk, too many open files and an unreadable file are now named instead of a bare HTTP 500.
