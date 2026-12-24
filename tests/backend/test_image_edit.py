@@ -35,7 +35,7 @@ import numpy as np
 from fastapi import FastAPI
 from PIL import Image
 
-from tests.backend.helpers import load_repository_plugin_api, repository_root, own_name
+from tests.backend.helpers import load_repository_plugin_api, repository_root, own_name, start_backend_fresh
 
 SCOPE = "film_owner:scratch"
 OP_SCHEMA = "studio.image-producer-operation/1"
@@ -810,6 +810,7 @@ class AdapterTests(unittest.TestCase):
 class RouteTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.api = Modules.load()
+        start_backend_fresh()  # the kept facade starts this test as a new process would
         self.tmp = tempfile.TemporaryDirectory()
         home = Path(self.tmp.name) / "home"
         self.composition = importlib.import_module(own_name("film_suite_studio_core") + ".image_core.composition_root")

@@ -14,6 +14,7 @@ from unittest import mock
 
 import pytest
 
+from tests.backend.helpers import start_backend_fresh
 from tests.backend.test_song_map import _by_id, _install_fake, api, env  # noqa: F401 - fixtures
 from tests.backend.test_w18_amap_words import SILENT, SUNG, asr  # noqa: F401 - fixture
 
@@ -34,6 +35,7 @@ def real_lyrics(api, env, tmp_path, monkeypatch):  # noqa: F811
     this test's own profile home (the scratch store lives in the profile, the map cache in LOCALAPPDATA)."""
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
+    start_backend_fresh()
     with mock.patch.object(api, "_song_map_lyrics", side_effect=_REAL[0]):
         yield
 

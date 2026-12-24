@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, start_backend_fresh
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
@@ -997,6 +997,7 @@ class ImageAgentToolTests(unittest.TestCase):
         env = mock.patch.dict(os.environ, {"HERMES_HOME": self.tmp.name})
         env.start()
         self.addCleanup(env.stop)
+        start_backend_fresh()
         self.window = "win_" + "9" * 32
         self.store = self.agent._image_bridge_store()
         self.assertEqual(self.store.root, Path(self.tmp.name) / "plugins" / "film-suite" / "image-bridge")

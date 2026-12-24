@@ -24,6 +24,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.backend import test_image_bridge as bridge_tests
+from tests.backend.helpers import start_backend_fresh
 from tests.backend import test_image_edit as support
 from tests.backend.exact_ops_fixture import carry, pane_operation
 
@@ -52,6 +53,7 @@ class BridgeJobAuthorTests(unittest.IsolatedAsyncioTestCase):
         env = mock.patch.dict(os.environ, {"LOCALAPPDATA": records.name, "HERMES_HOME": home.name})
         env.start()
         self.addCleanup(env.stop)
+        start_backend_fresh()
         self.scene = support.RouteTests()  # /image/edit on a real composition root with a fake engine
         await self.scene.asyncSetUp()
         self.api = self.scene.api

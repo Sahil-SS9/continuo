@@ -8,7 +8,7 @@ import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, start_backend_fresh
 from tests.backend.test_agent_route_tools import load_tools
 from tests.backend.test_job_stays_on_its_engine import engines  # noqa: F401
 
@@ -25,6 +25,7 @@ def test_stop_only_the_owned_take(api, engines, monkeypatch, tmp_path, family, w
     a.remove_cancelled = True
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
+    start_backend_fresh()
     project = api.studio_core.RecentProjectStore(hermes_home=tmp_path / "home")
     directory = tmp_path / "project"
     directory.mkdir()

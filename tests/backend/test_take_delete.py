@@ -31,7 +31,7 @@ from unittest import mock
 import httpx
 from fastapi import FastAPI
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, start_backend_fresh
 
 PROJECT_ID = "prj_" + "a" * 32
 SCOPE = "film_owner:" + PROJECT_ID
@@ -148,6 +148,7 @@ class TakeDeleteTests(unittest.TestCase):
         for patch in patches:
             patch.start()
             self.addCleanup(patch.stop)
+        start_backend_fresh()
         self.take = self.output / "harbour_0001.mp4"
         self.take.write_bytes(b"take one picture bytes")
         digest = hashlib.sha256(self.take.read_bytes()).hexdigest()

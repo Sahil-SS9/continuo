@@ -48,7 +48,7 @@ from unittest import mock
 
 import pytest
 
-from tests.backend.helpers import load_repository_plugin_api
+from tests.backend.helpers import load_repository_plugin_api, start_backend_fresh
 from tests.backend.test_agent_route_tools import load_tools
 
 PROJECT_ID = "prj_616f505cebf7bdfb59707b94c8622f55"
@@ -183,6 +183,7 @@ def api():
 def _start(api, tmp_path: Path, home: str, directory: Path) -> SimpleNamespace:
     """One backend "session": its own profile home (a restart is a new one), the route tools Hermes calls and the routes
     the page calls. The Image/Film module is outside this check: it is never composed, so no live profile is read."""
+    start_backend_fresh()
     store = api.studio_core.RecentProjectStore(hermes_home=tmp_path / home)
     handlers = load_tools().handlers_for(api)
     patches = [mock.patch.object(api, "_recent_project_store_factory", return_value=store),

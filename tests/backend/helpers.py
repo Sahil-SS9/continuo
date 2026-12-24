@@ -143,6 +143,23 @@ def stop_repository_image_follower() -> None:
             thread.join(10)
 
 
+def start_backend_fresh() -> None:
+    """For a test that gives the backend a new Hermes home: every loaded facade forgets the profile it is bound to and
+    the stores it kept for it, as in a new Hermes process. The refusal of a second home stays as it is."""
+    for module in tuple(sys.modules.values()):
+        state = getattr(module, "__dict__", {})
+        if "_BACKEND_PROFILE" not in state or "_require_backend_profile" not in state:
+            continue
+        state["_BACKEND_PROFILE"].clear()
+        for name in ("_comfy_job_store", "_private_operations", "_private_operations_store_marker",
+                     "_IMAGE_FILM_ROOT", "_IMAGE_FILM_ROOT_PROFILE", "_IMAGE_FILM_ROOT_FAILED"):
+            if name in state:
+                state[name] = None
+        for name in ("_EDIT_STORES", "_IMAGE_STEP_STORES", "_IMAGE_LORA_LIBRARIES", "_CONTROL_SERVICE"):
+            if name in state:
+                state[name].clear()
+
+
 def run_async(awaitable):
     return asyncio.run(awaitable)
 

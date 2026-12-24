@@ -19,6 +19,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.backend import test_image_bridge as bridge_tests
+from tests.backend.helpers import start_backend_fresh
 from tests.backend import test_image_routes as route_tests
 from tests.backend.exact_ops_fixture import carry, pane_operation
 
@@ -37,7 +38,6 @@ class VaryAuthorTests(unittest.TestCase):
     _payload = _Submit._payload
 
     def setUp(self) -> None:
-        route_tests.ImageRouteTests.setUp(self)
         records = tempfile.TemporaryDirectory()
         self.addCleanup(records.cleanup)
         home = tempfile.TemporaryDirectory()
@@ -45,6 +45,8 @@ class VaryAuthorTests(unittest.TestCase):
         env = mock.patch.dict(os.environ, {"LOCALAPPDATA": records.name, "HERMES_HOME": home.name})
         env.start()
         self.addCleanup(env.stop)
+        start_backend_fresh()
+        route_tests.ImageRouteTests.setUp(self)  # after it: the fresh start drops an earlier image root
         self.agent = bridge_tests._load("w45_s7_image_agent", bridge_tests.AGENT_PATH)
         self.store = self.agent._image_bridge_store()
         self.window = "win_" + "9" * 32
