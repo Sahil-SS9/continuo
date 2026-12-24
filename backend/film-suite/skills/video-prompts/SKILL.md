@@ -147,3 +147,27 @@ edit of ONE picture: `[keyframe completion]` once in `summary`, no `[Shot N]`, n
 - An event reads bigger than meant: loaded verb. Describe the exact small physical event and its sound.
 - References ignored: no role line, three-field prompt, or too long. Name each job.
 - A thing you excluded appears ("no cars"): naming it pulls it in. Describe what is there.
+
+## 12. Reviewing a finished take
+
+Never call a take good, or better than another, without having looked at it. A finished poll or a clean measurement is
+not a look.
+
+1. Read what was sent: `continuo_video_poll` on the take gives `details.prompt_sent` (else `details.requested.prompt`),
+   the pictures and keyframes in `details.requested` and the file in `details.saved_path`.
+2. Look: open the reference pictures and keyframes, then frames of the take, at least the first, the last and one per
+   beat the prompt names. Write them into your scratch folder with ffmpeg and open them with your vision tool, e.g.
+   for 124 frames: `ffmpeg -i "<take>" -vf "select='eq(n,0)+eq(n,62)+eq(n,123)',scale=640:-2,tile=3x1" -frames:v 1 sheet.jpg`.
+3. Compare point by point, only what the pictures show: who (face, hair, clothes against the references; how many
+   people), action (each beat), start and end frame (against the keyframes and the prompt's end state), camera
+   (framing, height, where the move lands), continuity (place, light, props, hands, screen direction), faults (extra or
+   merged limbs, warped objects, invented text, a jump or cut nobody asked for).
+4. Say what single frames cannot show: how the motion reads, flicker between them, and all sound, spoken words and lip
+   sync included. Ask the filmmaker to play the take for these.
+5. Report each point as matches, differs (name the frame) or cannot tell. No scores. The filmmaker decides. Propose at
+   most one change for a retake, none if nothing differs, and do not submit it unasked.
+
+Measuring tools help with single points: `continuo_take_freeze_check` (change from frame to frame, last against first
+frame), `continuo_timeline_qc` with the file's `path`, in a project (freeze and black spans, sound against picture
+start, loudness, missing sound), and with the optional scene engine `continuo_scene_analyse` (cuts, speakers, sync,
+motion) and `continuo_scene_camera` (zoom, shift, rotation).

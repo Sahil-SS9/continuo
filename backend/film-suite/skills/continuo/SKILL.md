@@ -5,8 +5,8 @@ description: "Use when the artist works on a film, script, shot, cut or song in 
 
 # Continuo
 
-Continuo is the artist's film workstation inside Hermes: Script, Image, Video (Shoot), Audio, Cut and Deliver.
-Its tools all start with `continuo_`. Use this skill only for work in Continuo, not for films or music in general.
+Continuo is the artist's film workstation in Hermes: Script, Image, Video (Shoot), Audio, Cut and Deliver.
+Its tools all start with `continuo_`. Use it only for work in Continuo, not for films or music in general.
 
 ## First: read suite state
 
@@ -36,7 +36,7 @@ say so, or use route tools on the project files without a page.
 | Model files and values: which files fit each role of a target, and why not; each page's values per mode and target | `continuo_model_choices`, `continuo_controls` |
 | Jobs and the GPU line | `continuo_jobs_*`, `continuo_gpu_status` |
 | Where ComfyUI runs: read, test or set the address (this machine only) | `continuo_settings_*` |
-| Review notes and decisions | `continuo_review_*` |
+| Judge a take (`film-suite:video-prompts` §12 first); review notes, decisions | `continuo_review_*` |
 | Subtitles of the cut (ST1): read, edit lines and style (same verbs as the hand), create from audio, SRT / WebVTT | `continuo_subtitles_*` |
 
 Before first use, load the tool schema (`tool_describe`): its description names payload and refusals.
@@ -75,9 +75,9 @@ with that clip as Reference clip 1, the kept frame as keyframe 1, the take's len
 prompt (a six-field prompt gets the role and its `weak_reference` line). The take is the shortest length on the
 model's own frame grid that holds the shot (H3: a 5.2 s shot is 141 frames = 5.88 s, sent as `duration_seconds` 6 with
 `frames` 141); `continuo_take_length` gives the same numbers and the exact `args` for any target. A shot longer than
-the model's longest take gets the longest take and a note saying so. Its answer names the clip, frames, size,
-holds_shot and the note: tell the artist the note. It refuses in words when Previz is not open, the shot has no camera or no kept frame: do that
-step, then call it again. The hand-off carries the camera only: keyframe 1 is the Previz frame itself and the prompt
+the model's longest take gets that take and a note. Its answer names the clip, frames, size,
+holds_shot and the note: tell the artist the note. It refuses when Previz is not open, the shot has no camera or no kept frame: do that
+step, then retry. The hand-off carries the camera only: keyframe 1 is the Previz frame itself and the prompt
 holds only the camera line, so a take submitted as it stands looks like the Previz. First develop the kept frame into
 the start picture (Image page edit, `continuo_use_in_shoot`, its path as keyframe 1) and write the whole prompt
 (`film-suite:video-prompts`) with its `<Video 1>` lines. Submit from the Video page state; the clip is never the
