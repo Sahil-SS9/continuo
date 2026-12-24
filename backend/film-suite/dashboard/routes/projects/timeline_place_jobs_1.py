@@ -382,7 +382,7 @@ def _timeline_place_jobs_after_image(changes: Any, owner_scope: Any) -> None:
         except RuntimeError:
             work()
             return
-        future = loop.run_in_executor(None, work)
+        future = loop.run_in_executor(None, contextvars.copy_context().run, work)  # in this request's profile
         _TIMELINE_PLACE_JOB_PENDING.add(future)
         future.add_done_callback(_TIMELINE_PLACE_JOB_PENDING.discard)
     except Exception:  # noqa: BLE001 - a place job never fails an Image route

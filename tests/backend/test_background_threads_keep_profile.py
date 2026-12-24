@@ -40,3 +40,17 @@ def test_a_preview_drawn_on_the_preview_thread_keeps_the_profile(named_profile, 
     worker.start()
     worker.join(30)
     assert answer == [b"jpeg"] and seen == [home]
+
+
+def test_a_place_job_finished_off_the_loop_keeps_the_profile(named_profile, monkeypatch):
+    api, home = named_profile
+    seen = []
+    monkeypatch.setattr(api, "_timeline_place_jobs_published",
+                        lambda *a: seen.append(api._require_backend_profile()))
+
+    async def publish() -> None:
+        api._timeline_place_jobs_after_image([("imgjob_" + "a" * 32, "ready", "published")], "film_owner:project")
+        await asyncio.gather(*api._TIMELINE_PLACE_JOB_PENDING)
+
+    asyncio.run(publish())
+    assert seen == [home]
