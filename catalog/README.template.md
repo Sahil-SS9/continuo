@@ -82,23 +82,22 @@ Hermes uses the same project and the same job list as you. When it rewrites a sc
 shows the change with before and after, and Undo takes it back. Each edit from Hermes names the revision it read. If
 you changed the scene or the cut since then, the edit is refused and nothing is saved.
 
-## Changes in 1.2.14
+## Changes in 1.2.15
 
-- **Hermes plans the camera.** Its instructions now ask it to settle a shot first: camera position and height,
-  distance, lens, hold or move, with a short reason. It writes the camera sentence into the video prompt, where you can
-  read it.
-- **Pictures carry how they were made. Check this before you share one.** A new picture made by ComfyUI holds
-  ComfyUI's node graph and Continuo's recipe inside the file, and the recipe contains your prompt. Anyone who gets the
-  file can read it. A PNG export keeps the graph. An export with metadata off carries neither. A version you accept in
-  Edit does not carry the graph that painted it. A ComfyUI started with `--disable-metadata` writes nothing into its
-  pictures. Older pictures are not changed. GPT Image originals carry no recipe, their exports do.
-- **Hermes checks and exports the saved cut** without sending the whole cut back first.
-- **Waiting for the GPU.** Beat analysis looks at ComfyUI's queue right before it starts. A stem separation that waits
-  in that queue now tells Hermes so. The Audio page shows a percentage as before.
-- **Song maps on Windows.** A finished song map is no longer reported missing when the song engine's record file is
-  locked for a moment.
-- **Video finishing.** The model list Hermes reads now says that Continuo does not offer Time 2x/3x, de-rope, Ref2V
-  upscale, LMS sharpening or audio refine.
+- **Two versions of Continuo in one Hermes.** With several profiles, or after an update without a restart, each version
+  now runs its own code. Before, reading and editing the cut could answer HTTP 500.
+- **Two profiles.** A take waiting in the second profile no longer ends with `project_folder_missing`, which also
+  happened with a single version of Continuo. Stem separations and song maps in progress survive a change of profile,
+  and finished pictures are collected for each profile. A Continuo backend that is open for one profile refuses a
+  request from another one.
+- **New projects.** Two projects created at the same moment no longer disturb each other.
+- **Errors with a reason.** A malformed cut edit is refused and says which edit it was. On the project routes, a full
+  disk, too many open files and an unreadable file are now named instead of a bare HTTP 500.
+- **Reviewing a take.** Hermes has a rule for it: look at frames and references before judging, and say what only
+  playing the take can show.
+- **Listed and corrected.** This README now names more of the programs Continuo starts. The list of controls that
+  Hermes reads no longer says that LBH + Refine is missing.
+- **Not tested:** two versions on macOS, two profiles with a real engine, and the review rule in a real chat.
 
 After updating, restart Hermes and the desktop app together so both use the same version of Continuo.
 
