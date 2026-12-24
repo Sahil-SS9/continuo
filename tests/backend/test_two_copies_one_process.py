@@ -251,6 +251,29 @@ print(json.dumps({"providers": [target[0] for target in defaults], "own": len(se
     assert seen == {"providers": ["comfyui-local"] * 2, "own": 2, "removed": True}
 
 
+def test_the_image_root_uses_its_own_generation_package_through_a_path_alias(tmp_path, earlier):
+    seen = _run(tmp_path, '''
+folder = Path(sys.argv[1])
+old = facade(folder, "older")
+manifest = folder / "plugin.yaml"
+with manifest.open("a", encoding="utf-8") as file:
+    file.write("\\n# next release\\n")
+new = facade(folder / "dashboard" / "..", "newer")
+root = new._image_film_composition_module
+chosen = root._generation_package_name()
+sys.modules.pop(new._GENERATION_PACKAGE_NAME)
+try:
+    root._generation_component("krea2_create_adapter", "Krea2CreateAdapter")
+except ImportError:
+    refused = True
+else:
+    refused = False
+print(json.dumps({"own": chosen == new._GENERATION_PACKAGE_NAME,
+                  "not_old": chosen != old._GENERATION_PACKAGE_NAME, "refused": refused}))
+''', earlier)
+    assert seen == {"own": True, "not_old": True, "refused": True}
+
+
 def _helper(folder: Path):
     spec = importlib.util.spec_from_file_location("test_copy_helper", folder / "lazy_module.py")
     module = importlib.util.module_from_spec(spec)

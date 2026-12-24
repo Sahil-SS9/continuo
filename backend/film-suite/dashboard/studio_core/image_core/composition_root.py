@@ -299,26 +299,33 @@ def _generation_package_name() -> str:
     generation_dir = Path(__file__).resolve().parents[2] / "generation"
     stable = _lazy_module.own_name("film_suite_generation")
     package_root = (__package__ or "").split(".", 1)[0]
+
+    def matches(module: Any) -> bool:
+        try:
+            paths = list(module.__path__)
+            if len(paths) != 1:
+                return False
+            origin = Path(paths[0]).resolve()
+            return origin == generation_dir or origin.samefile(generation_dir)
+        except (AttributeError, OSError, RuntimeError, TypeError, ValueError):
+            return False
+
+    if package_root.startswith("film_suite_studio_core_"):
+        if matches(sys.modules.get(stable)):
+            return stable
+        raise ImportError("The local generation package is unavailable.")
+
+    # Standalone tooling and tests load the two packages under their own names.
     candidates = [stable]
     if package_root.endswith("_studio"):
         candidates.insert(0, package_root[: -len("_studio")] + "_generation")
     elif package_root.endswith("_studio_core"):
         candidates.insert(0, package_root[: -len("_studio_core")] + "_generation")
     for name in candidates:
-        module = sys.modules.get(name)
-        try:
-            if module is not None and list(getattr(module, "__path__", ())) == [str(generation_dir)]:
-                return name
-        except Exception:
-            continue
+        if matches(sys.modules.get(name)):
+            return name
     for name, module in tuple(sys.modules.items()):
-        if "." in name or not hasattr(module, "__path__"):
-            continue
-        try:
-            paths = list(module.__path__)
-        except Exception:
-            continue
-        if len(paths) == 1 and Path(paths[0]).resolve() == generation_dir:
+        if "." not in name and matches(module):
             return name
     return stable
 
