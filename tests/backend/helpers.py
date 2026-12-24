@@ -131,14 +131,16 @@ def close_repository_previews() -> None:
 
 def stop_repository_image_follower() -> None:
     """End a picture follower a test left waiting, whichever loaded backend started it (they share one state)."""
-    state = getattr(sys.modules.get("_film_suite_image_follower"), own_name("state"), None)
-    if state is None:
-        return
-    with state.lock:
-        thread, stop = state.thread, state.stop
-    if thread is not None and thread.is_alive():
-        stop.set()
-        thread.join(10)
+    ledgers = getattr(sys.modules.get("_film_suite_profile_watchers_v1"), "ledgers", {})
+    for (kind, _), state in tuple(ledgers.items()):
+        if kind != "pictures":
+            continue
+        with state["lock"]:
+            thread, stop = state["thread"], state["stop"]
+            if thread is not None and thread.is_alive():
+                stop.set()
+        if thread is not None and thread.is_alive():
+            thread.join(10)
 
 
 def run_async(awaitable):

@@ -545,7 +545,7 @@ def simulated_hour(size, scopes_count, *, recover_after=None, unreadable=False, 
             nonlocal now
             now += seconds
             if now == reset_at:
-                state.wake.add(next(iter(ledger.values()))["owner_scope"])
+                state["wake"].add(next(iter(ledger.values()))["owner_scope"])
             return now > 3600
 
         def is_set(self):
@@ -588,10 +588,10 @@ def simulated_hour(size, scopes_count, *, recover_after=None, unreadable=False, 
     # The operation validates the owned prompt; this stand-in counts that same read.
     jobs.status_operation = lambda job, prompt: read(job, None)
     handoff = SimpleNamespace(producer_coordinator=lambda: coord)
-    state = SimpleNamespace(lock=threading.Lock(), stop=stop, thread=None, beat=0, wake=set(), home=home)
+    state = dict(lock=threading.Lock(), stop=stop, thread=None, beat=0, wake=set())
     loop = asyncio.new_event_loop()
     try:
-        with (mock.patch.object(api, "_IMAGE_FOLLOW", state),
+        with (mock.patch.object(api, "_image_follow_state", return_value=state),
               mock.patch.object(api, "_IMAGE_FOLLOW_SECONDS", api.SHIPPED_IMAGE_FOLLOW_SECONDS),
               mock.patch.object(api, "_active_hermes_home", return_value=home),
               mock.patch.object(api, "_image_follow_scopes", list_scopes),

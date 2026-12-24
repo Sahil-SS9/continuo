@@ -18,15 +18,22 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import sys
 import threading
 import time
+from pathlib import Path
 from typing import Any, Awaitable, Callable, Mapping
+from weakref import WeakValueDictionary
 
 from . import comfy_endpoint, image_contract as contract
 
 _LOCK_POLL_SECONDS = 0.01
 # Admission covers fetch bytes as well as the worker, across all collectors.
 _PUBLICATION_SLOTS = threading.BoundedSemaphore(4)
+# Keep the lock across facades and releases, but only while a job is being collected or waited for.
+_FETCH_GUARD, _FETCH_LOCKS = vars(sys.modules.setdefault(
+    "_film_suite_picture_fetch_v1", type(sys)("_film_suite_picture_fetch_v1")
+)).setdefault("locks", (threading.Lock(), WeakValueDictionary()))
 
 
 class ImageCollectError(ValueError):
@@ -56,13 +63,14 @@ class ImageResultCollector:
         # event loops. An asyncio.Lock per job bound itself to the first loop that waited on it, and the next loop
         # raised "bound to a different event loop" (the picture stayed unpublished). The per-job lock is a
         # threading.Lock awaited without blocking any loop (any loop or thread may hold and release it).
-        self._locks: dict[str, threading.Lock] = {}
+        path = getattr(job_store, "path", None)
+        self._ledger_key = Path(path).resolve() if isinstance(path, (str, Path)) else id(self)
         self._locks_guard = threading.Lock()
         self._publishing: dict[str, float] = {}  # owned by the publication thread until it ends
 
     async def _hold(self, image_producer_job_id: str) -> threading.Lock:
-        with self._locks_guard:
-            lock = self._locks.setdefault(image_producer_job_id, threading.Lock())
+        with _FETCH_GUARD:
+            lock = _FETCH_LOCKS.setdefault((self._ledger_key, image_producer_job_id), threading.Lock())
         while not lock.acquire(blocking=False):
             await asyncio.sleep(_LOCK_POLL_SECONDS)  # a cancelled waiter holds nothing
         return lock

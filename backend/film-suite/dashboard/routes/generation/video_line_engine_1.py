@@ -381,9 +381,7 @@ def _vq_ended_pass() -> None:
 # is live. It starts with each tombstone written and at Hermes' start. An engine that does not answer: it sleeps the
 # same interval and looks again (never a tight loop). An unreadable tombstone store keeps it looking.
 def _vq_tomb_watch_state() -> dict[str, Any]:
-    """The watcher of this plugin copy (kept across its reloads): the ledger it looks at is the one of its profile."""
-    holder = sys.modules.setdefault("_film_suite_video_line_state", type(sys)("_film_suite_video_line_state"))
-    return vars(holder).setdefault(_lazy_module.own_name("tomb_watch"), {"lock": threading.Lock(), "thread": None, "halt": False})
+    return _profile_watch_state("tombstones")
 
 
 def _vq_tomb_watcher() -> Any:
@@ -401,11 +399,8 @@ def _vq_tomb_watch_start() -> None:
             return
         state = _vq_tomb_watch_state()
         with state["lock"]:
-            if state["halt"] or (_vq_tomb_watcher() is not None and state.get("store") is store):
-                return
-            thread = threading.Thread(target=_profile_context().run, args=(_vq_tomb_watch, store), name="fs-video-tombs", daemon=True)
-            state["thread"], state["store"] = thread, store
-            thread.start()
+            if _profile_watch_can_start(state):
+                _profile_watch_launch(state, _vq_tomb_watch, (store,), "fs-video-tombs")
     except Exception:  # noqa: BLE001 - the starter, /poll, the Jobs list and a start still look
         pass
 
@@ -416,7 +411,7 @@ def _vq_tomb_watch(store: Any) -> None:
     last = time.monotonic()  # the first look comes one interval after the start (the give-up's own caller looks now)
 
     def mine() -> bool:
-        return not state["halt"] and globals().get("_comfy_job_store") is store
+        return not state["halt"] and state["thread"] is me and globals().get("_comfy_job_store") is store
     try:
         while mine():
             try:
@@ -440,6 +435,8 @@ def _vq_tomb_watch(store: Any) -> None:
                 asyncio.run(asyncio.wait_for(_vq_tomb_pass(), float(_VQ_STEP_SECONDS)))
             except Exception:  # noqa: BLE001 - the engine did not answer: the next interval looks again
                 pass
+            if not mine():
+                return
             try:
                 _vq_ended_pass()  # here only, never inside a request: an engine that was gone can take the full timeout
             except Exception:  # noqa: BLE001 - an unreadable store: the next interval looks again
@@ -455,15 +452,8 @@ _vq_stop_before_engine = _vq_stop
 
 def _vq_stop(timeout: float = 10.0) -> None:  # noqa: F811
     """Stop this process's starter and its tombstone watcher and wait for them (plugin unload; a test's end)."""
-    state = _vq_tomb_watch_state()
-    state["halt"] = True
-    try:
-        thread = state["thread"]
-        if thread is not None and thread is not threading.current_thread():
-            thread.join(timeout)
-    finally:
-        state["halt"] = False
-    _vq_stop_before_engine(timeout)
+    with _profile_watch_halt(_vq_tomb_watch_state(), timeout):
+        _vq_stop_before_engine(timeout)
 
 
 # --- A take ends in its true state with nobody watching ----------------------------------------------------------------
@@ -498,10 +488,7 @@ _VT_ASKING = contextvars.ContextVar("film_suite_take_watcher_poll", default=None
 
 
 def _vt_state() -> dict[str, Any]:
-    """The take watcher of this plugin copy, like the tombstone watcher: another copy follows another ledger."""
-    holder = sys.modules.setdefault("_film_suite_video_line_state", type(sys)("_film_suite_video_line_state"))
-    return vars(holder).setdefault(_lazy_module.own_name("take_watch"), {
-        "lock": threading.Lock(), "thread": None, "store": None, "beat": 0.0, "halt": False, "looks": {}, "misses": {}})
+    return _profile_watch_state("takes", beat=0.0, wake=False, looks={}, misses={})
 
 
 def _vt_looked(studio_job_id: str) -> None:
@@ -553,14 +540,10 @@ def _vt_watch_start() -> None:
         state = _vt_state()
         with state["lock"]:
             fresh = time.monotonic() - float(state["beat"]) < float(_VT_HUNG_SECONDS)
-            if state["halt"]:
-                return
-            if _vt_watcher() is not None and state["store"] is store and fresh:
-                state["wake"] = True
-                return
-            thread = threading.Thread(target=_profile_context().run, args=(_vt_watch, store), name="fs-video-takes", daemon=True)
-            state["thread"], state["store"], state["beat"] = thread, store, time.monotonic()
-            thread.start()
+            state["wake"] = True
+            if _profile_watch_can_start(state, fresh=fresh):
+                state["beat"] = time.monotonic()
+                _profile_watch_launch(state, _vt_watch, (store,), "fs-video-takes", drain=fresh)
     except Exception:  # noqa: BLE001 - the page and Hermes still poll
         pass
 
@@ -699,15 +682,6 @@ _vq_stop_before_takes = _vq_stop
 def _vq_stop(timeout: float = 10.0) -> None:  # noqa: F811
     """Stop this process's take watcher too and wait for it (plugin unload; a test's end). None starts while the
     starter and the tombstone watcher stop."""
-    state = _vt_state()
-    with state["lock"]:
-        state["halt"] = True
-        thread = state["thread"]
-    try:
-        if thread is not None and thread is not threading.current_thread():
-            thread.join(timeout)
+    with _profile_watch_halt(_vt_state(), timeout):
         _image_follow_stop(timeout)
         _vq_stop_before_takes(timeout)
-    finally:
-        with state["lock"]:
-            state["halt"] = False

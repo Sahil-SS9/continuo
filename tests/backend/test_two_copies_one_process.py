@@ -135,17 +135,143 @@ print(json.dumps({"kept": [one.backend_api() is first, two.backend_api() is seco
     assert seen == {"kept": [True, True, True], "apart": True, "work": ["stems_1"]}
 
 
-def test_a_follower_of_one_copy_does_not_end_the_other_copys(tmp_path, earlier):
-    """Each profile has its own ledger, so each copy follows its own; a reload of the same copy finds the running one."""
+def test_background_watchers_share_a_ledger_and_follow_separate_profiles(tmp_path, earlier):
     seen = _run(tmp_path, '''
-def states(api): return api._IMAGE_FOLLOW, api._vt_state(), api._vq_tomb_watch_state()
-one, two = facade(sys.argv[1], "copy_one"), facade(sys.argv[2], "copy_two")
-again = facade(sys.argv[1], "copy_one_reloaded")
-print(json.dumps({"apart": [a is not b for a, b in zip(states(one), states(two))],
-                  "same": [a is b for a, b in zip(states(one), states(again))],
-                  "claims": one._vq_claims_here() is two._vq_claims_here(), "client": one._comfy_endpoint_module._STATE is two._comfy_endpoint_module._STATE}))
-''', earlier, PLUGIN)
-    assert seen == {"apart": [True] * 3, "same": [True] * 3, "claims": True, "client": True}
+import threading
+from hermes_constants import get_hermes_home, reset_hermes_home_override, set_hermes_home_override
+
+folder, other_folder, home_a, home_b = map(Path, sys.argv[1:])
+first = facade(folder, "tool_backend")
+mounted = facade(folder, "dashboard")
+other = facade(other_folder, "other_profile")
+old_video = sys.modules.setdefault("_film_suite_video_line_state", types.ModuleType("_film_suite_video_line_state"))
+old_picture = sys.modules.setdefault("_film_suite_image_follower", types.ModuleType("_film_suite_image_follower"))
+legacy = object()
+old_video.take_watch = old_video.tomb_watch = old_picture.state = legacy
+
+kinds = ("image", "take", "tomb")
+def prepare(api):
+    started = {kind: threading.Event() for kind in kinds}
+    threads, homes = {}, {}
+    def seen(kind):
+        threads[kind] = threading.current_thread()
+        homes[kind] = Path(get_hermes_home())
+        started[kind].set()
+    def image(stop, home):
+        seen("image")
+        stop.wait(10)
+    def take(store):
+        seen("take")
+        return None  # a temporarily unreadable ledger keeps the watcher alive
+    def tomb():
+        seen("tomb")
+        return True
+    api._comfy_job_store = object()
+    api._image_follow_loop = image
+    api._vt_open, api._vq_tombs_live = take, tomb
+    api._VT_LOOK_SECONDS = api._VQ_TOMB_WATCH_SECONDS = 60
+    return started, threads, homes
+
+def in_profile(api, home, *, stop=False):
+    token = set_hermes_home_override(home)
+    try:
+        if stop:
+            api._vq_stop(timeout=1)
+        else:
+            api._image_follow_start()
+            api._vt_watch_start()
+            api._vq_tomb_watch_start()
+            return api._vt_watcher(), api._vq_tomb_watcher()
+    finally:
+        reset_hermes_home_override(token)
+
+first_start, first_threads, first_homes = prepare(first)
+mounted_start, _, _ = prepare(mounted)
+other_start, other_threads, other_homes = prepare(other)
+try:
+    original = in_profile(first, home_a)
+    assert all(first_start[k].wait(2) for k in kinds)
+    mirror = in_profile(mounted, home_a)
+    in_profile(other, home_b)
+    assert all(other_start[k].wait(2) for k in kinds)
+    distinct_profile = all(t.is_alive() for t in (*first_threads.values(), *other_threads.values()))
+    manifest = folder / "plugin.yaml"
+    with manifest.open("a", encoding="utf-8") as file:
+        file.write("\\n# next release\\n")
+    new = facade(folder, "updated_dashboard")
+    new_start, new_threads, new_homes = prepare(new)
+    try:
+        switched = in_profile(new, home_a)
+        assert all(new_start[k].wait(2) for k in kinds)
+        for thread in first_threads.values():
+            thread.join(0.5)
+        retired = not any(t.is_alive() for t in first_threads.values())
+        # The old facade may still get a late wake or unload callback.
+        late = in_profile(first, home_a)
+        in_profile(first, home_a, stop=True)
+        same_workers = all(x is y for x, y in zip(late, switched))
+        print(json.dumps({
+            "shared": mirror == original and not any(e.is_set() for e in mounted_start.values()),
+            "handoff": switched != original and retired,
+            "old_cannot_retire_new": same_workers and all(t.is_alive() for t in new_threads.values()),
+            "apart": distinct_profile and all(t.is_alive() for t in other_threads.values()),
+            "homes": set(first_homes.values()) == set(new_homes.values()) == {home_a} and set(other_homes.values()) == {home_b},
+            "legacy": old_video.take_watch is old_video.tomb_watch is old_picture.state is legacy,
+            "claims": first._vq_claims_here() is other._vq_claims_here(),
+            "client": first._comfy_endpoint_module._STATE is other._comfy_endpoint_module._STATE,
+        }))
+    finally:
+        in_profile(new, home_a, stop=True)
+finally:
+    for api, home in ((first, home_a), (mounted, home_a), (other, home_b)):
+        in_profile(api, home, stop=True)
+''', earlier, PLUGIN, tmp_path / "profile-a", tmp_path / "profile-b")
+    assert seen == dict.fromkeys(("shared", "handoff", "old_cannot_retire_new", "apart", "homes", "legacy", "claims", "client"), True)
+
+
+def test_collectors_download_a_ready_picture_once_per_ledger(tmp_path, earlier):
+    seen = _run(tmp_path, '''
+first, second = (facade(folder, name) for folder, name in zip(sys.argv[1:3], ("copy_one", "copy_two")))
+ledger = Path(sys.argv[3])
+job = {"state": "ready", "provider": {"prompt_id": "prompt", "target_id": "test"}, "context_basis": {},
+       "capability_manifest_sha256": "test", "api_graph_sha256": "test", "request_snapshot_sha256": "test"}
+class Ledger:
+    def __init__(self, path): self.path = path
+    def get_job(self, _): return dict(job)
+
+def publish(*_args, **_kwargs):
+    job["state"] = "published"
+    return dict(job)
+
+async def collect():
+    arrived, both, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    count = 0
+    async def fetch(_):
+        nonlocal count
+        count += 1
+        arrived.set()
+        if count == 2:
+            both.set()
+        await release.wait()
+        return b"test picture"
+    ingestor = types.SimpleNamespace(ingest_and_publish=publish)
+    collectors = [importlib.import_module(api._GENERATION_PACKAGE_NAME + ".image_collect").ImageResultCollector(
+        job_store=Ledger(path), ingestor=ingestor, fetch=fetch)
+        for api, path in ((first, ledger), (second, ledger.parent / ".." / ledger.parent.name / ledger.name))]
+    descriptor = {"filename": "picture.png", "subfolder": "", "type": "temp"}
+    a = asyncio.create_task(collectors[0].collect("picture", descriptor))
+    await asyncio.wait_for(arrived.wait(), 2)
+    b = asyncio.create_task(collectors[1].collect("picture", descriptor))
+    try:
+        await asyncio.wait_for(both.wait(), 0.25)
+    except TimeoutError:
+        pass
+    release.set()
+    rows = await asyncio.wait_for(asyncio.gather(a, b), 2)
+    return {"fetches": count, "states": [row["state"] for row in rows]}
+print(json.dumps(asyncio.run(collect())))
+''', earlier, PLUGIN, tmp_path / "ledger.sqlite3")
+    assert seen == {"fetches": 1, "states": ["published", "published"]}
 
 
 @pytest.mark.parametrize("starter", ["line", "step", "settle"])
