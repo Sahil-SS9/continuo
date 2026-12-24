@@ -278,13 +278,14 @@ def test_extracted_declarations_are_ast_identical_to_generic_image_admission():
     # separation, and the song map shows its wait stage (_audio_stems_run, _song_map_stems, _song_map_run).
     # Check and export of the stored cut: _timeline_read_document (the reader the read route now shares) and
     # _timeline_export_cut; the export and check request models and routes change, HTTP declarations do not.
+    # The script, planning, export and control packages take this copy's own name: four values, no HTTP declaration.
     assert len(declarations) == 2507
     # The sha256 of the same declarations in canonical form: every AST node with its field names and values, so a
     # changed body, signature, default, constant, decorator or docstring changes it, a comment does not. The value pins
     # the route code itself, not only its size. After an intended change take the new value from this test's failure
     # and name the declarations whose bodies changed in the commit message; the history of earlier values is in git.
     assert hashlib.sha256(canonical.encode()).hexdigest() == (
-        'b1f7cebdee35f0cab49c21a66039d948615760332d61fbafb4b6807ad9e05b2c'
+        '1d1acf39ad2eaba98c8972f6f933148a43aee57dd55f58f698fbd9c19b543cdb'
     )
 
 
