@@ -280,13 +280,14 @@ def test_extracted_declarations_are_ast_identical_to_generic_image_admission():
     # _timeline_export_cut; the export and check request models and routes change, HTTP declarations do not.
     # The script, planning, export and control packages take this copy's own name: four values, no HTTP declaration.
     # The profile of a thread, and the two that name a fault of the machine: three declarations, no HTTP route.
-    assert len(declarations) == 2510
+    # The per-ledger watch lifecycle and backend profile guard change declarations, not HTTP routes.
+    assert len(declarations) == 2521
     # The sha256 of the same declarations in canonical form: every AST node with its field names and values, so a
     # changed body, signature, default, constant, decorator or docstring changes it, a comment does not. The value pins
     # the route code itself, not only its size. After an intended change take the new value from this test's failure
     # and name the declarations whose bodies changed in the commit message; the history of earlier values is in git.
     assert hashlib.sha256(canonical.encode()).hexdigest() == (
-        '15cd2bebffb75d718ae36cfe58923576d45cd0d6c949f384d3a45c39add62808'
+        'f015976e2726697d99b1485186ed52c6514b1caa880987128144d43efa62a66c'
     )
 
 

@@ -498,7 +498,9 @@ def test_follower_keeps_the_profile_but_not_the_agent_call():
 
         scene.patches[0].stop()
         scene.patches[1].stop()
+        # Simulate the profile-specific mount before changing the host context for its request.
         with (mock.patch.dict(os.environ, {"HERMES_HOME": str(Path(scene.tmp.name) / "default")}),
+              mock.patch.object(api, "_BACKEND_PROFILE", {}),
               mock.patch.object(api, "_IMAGE_FOLLOW_SECONDS", 0.05),
               mock.patch.object(api, "_image_follow_round", watch)):
             override = set_hermes_home_override(profile)

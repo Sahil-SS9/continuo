@@ -25,6 +25,22 @@ def _profile_home_key() -> Path | None:
     return home.resolve() if home is not None else None
 
 
+_BACKEND_PROFILE: dict[str, Path] = {}
+
+
+def _require_backend_profile() -> Path:
+    # Bind this facade before its first request or store access. A second profile can legitimately point
+    # at the same plugin files, but it must never use this facade's cached stores and queues.
+    from hermes_constants import get_hermes_home
+
+    active = get_hermes_home()
+    home = Path(active).resolve() if active is not None else None
+    if home is None or home != _BACKEND_PROFILE.setdefault("home", home):
+        raise HTTPException(status_code=409, detail={"code": "backend_profile_mismatch",
+                                                     "message": "This Continuo backend is open for another Hermes profile"})
+    return home
+
+
 # Only these simple fields are shared across releases. Older releases keep their own plain state keys.
 _PROFILE_WATCHES = vars(sys.modules.setdefault(
     "_film_suite_profile_watchers_v1", type(sys)("_film_suite_profile_watchers_v1")

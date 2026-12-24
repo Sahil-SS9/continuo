@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 
-router = APIRouter()
+async def _backend_profile_dependency() -> None:
+    _require_backend_profile()
+
+
+router = APIRouter(dependencies=[Depends(_backend_profile_dependency)])
 
 
 # Lane w11-backend M-2 / U-42: these routes are no project request; a bad body

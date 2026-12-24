@@ -49,7 +49,7 @@ _migration_module = _migration_import.module_from_spec(_migration_spec)
 _migration_spec.loader.exec_module(_migration_module)
 state_root = _migration_module.state_root
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator

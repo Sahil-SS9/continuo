@@ -127,7 +127,9 @@ def _route_tools() -> Any:
 
 def _route_api() -> Any:
     """The backend facade the route tools dispatch to (agent_tools.backend_api: the mounted one when Desktop runs)."""
-    return _route_tools().backend_api()
+    api = _route_tools().backend_api()
+    api._require_backend_profile()
+    return api
 
 
 def _approved_source(args: dict[str, Any]) -> Path:

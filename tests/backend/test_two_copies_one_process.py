@@ -135,6 +135,72 @@ print(json.dumps({"kept": [one.backend_api() is first, two.backend_api() is seco
     assert seen == {"kept": [True, True, True], "apart": True, "work": ["stems_1"]}
 
 
+def test_a_backend_opened_for_one_profile_never_answers_with_its_jobs_to_another(tmp_path):
+    seen = _run(tmp_path, '''
+import hashlib
+import httpx
+from fastapi import FastAPI, HTTPException
+from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+
+folder, home_a, home_b = map(Path, sys.argv[1:])
+def tools(name):
+    spec = importlib.util.spec_from_file_location(name, folder / "agent_tools.py")
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    return module
+body = {"schema": "studio.jobs-list/1", "owner_scope": "film_owner:scratch"}
+job_id = "studio:" + "a" * 32
+call_id = "fixture-take"
+async def exercise():
+    token = set_hermes_home_override(home_a)
+    try:
+        entry = tools("tools_one")
+        api = entry.backend_api()
+        store = api._comfy_store()
+        payload = json.dumps({"schema": "studio.generation-request/1", "provider_id": "comfyui-local",
+                              "target_id": "minimax-h3-t2v", "client_request_id": call_id, "args": {}, "approved_roots": []})
+        store.create_or_get_v4(studio_job_id=job_id, client_request_id=call_id, provider_id="comfyui-local",
+                               target_id="minimax-h3-t2v", project_id=None, request_json=payload,
+                               request_hash=hashlib.sha256(payload.encode()).hexdigest(), destination_identity="b" * 64,
+                               requested_basename="fixture.mp4")
+        store.finish_submit_without_job(studio_job_id=job_id, expected_project_id=None,
+                                        terminal_status="failed", reason_code="submission_unknown")
+        app = FastAPI()
+        app.include_router(api.router, prefix="/plugin")
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            own = await client.post("/plugin/jobs/list", json=body)
+            assert own.status_code == 200 and job_id in own.text, own.text
+            alias = set_hermes_home_override(home_a.parent / ".." / home_a.parent.name / home_a.name)
+            try:
+                own_alias = await client.post("/plugin/jobs/list", json=body)
+                assert own_alias.status_code == 200 and job_id in own_alias.text, own_alias.text
+            finally:
+                reset_hermes_home_override(alias)
+            foreign = set_hermes_home_override(home_b)
+            try:
+                hand = await client.post("/plugin/jobs/list", json=body)
+                tool = tools("tools_two").handlers_for()["continuo_jobs_list"]
+                agent = json.loads(await tool(body))
+                try:
+                    api._comfy_store()
+                except HTTPException as exc:
+                    store_code = exc.detail["code"]
+                else:
+                    store_code = None
+            finally:
+                reset_hermes_home_override(foreign)
+            again = await client.post("/plugin/jobs/list", json=body)
+            assert again.status_code == 200 and job_id in again.text
+        return {"hand": [hand.status_code, hand.json().get("detail", {}).get("code")],
+                "agent": [agent["http_status"], agent.get("data", {}).get("detail", {}).get("code")],
+                "private": job_id in hand.text or job_id in json.dumps(agent), "store": store_code}
+    finally:
+        reset_hermes_home_override(token)
+print(json.dumps(asyncio.run(exercise())))
+''', PLUGIN, tmp_path / "profile-a", tmp_path / "profile-b")
+    assert seen == {"hand": [409, "backend_profile_mismatch"], "agent": [409, "backend_profile_mismatch"],
+                    "private": False, "store": "backend_profile_mismatch"}
+
+
 def test_background_watchers_share_a_ledger_and_follow_separate_profiles(tmp_path, earlier):
     seen = _run(tmp_path, '''
 import threading

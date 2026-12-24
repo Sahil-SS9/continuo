@@ -547,6 +547,10 @@ def _vq_on_startup() -> None:
     """The host mounted the routes (a Hermes start): takes that waited through a restart start by themselves, and a
     cancel that a gone process left unsettled is carried out (w47-r1 item 1)."""
     try:
+        _require_backend_profile()
+    except HTTPException:
+        return  # the mounted facade belongs to another profile; do not look at its ledger
+    try:
         # w47-u1 item 1b: a live tombstone is looked up at start too (the starter's step runs the tombstone pass).
         tombs = globals().get("_vq_tomb_maybe", lambda: False)()  # w47-v1: an unreadable store may hold some
         if _vq_has_work() or tombs:

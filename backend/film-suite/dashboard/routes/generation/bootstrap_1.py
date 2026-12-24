@@ -325,6 +325,7 @@ async def _comfy_static_health(*, client: Any, manifest: Any, graph: Any) -> Any
 
 def _comfy_store() -> Any:
     global _comfy_job_store
+    _require_backend_profile()
     if _comfy_job_store is None:
         _comfy_job_store = _comfy_job_store_module.JobStore()
     return _comfy_job_store
