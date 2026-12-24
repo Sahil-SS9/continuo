@@ -1,5 +1,5 @@
 name: film-suite
-version: 1.2.14
+version: 1.2.15
 # Catalog rule 14 / CATALOG.md #1: desktop_plugin_halves needs v0.22.6; ctx.runAction/ctx.files unverified there.
 requires_hermes: ">=0.22.7"
 description: "Film workstation for Hermes: script, image, video, audio, cut and deliver, with Hermes working in the same project."
