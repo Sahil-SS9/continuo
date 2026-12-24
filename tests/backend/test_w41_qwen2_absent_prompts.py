@@ -12,14 +12,18 @@ import asyncio
 import json
 import os
 import re
+import sys
 from importlib import import_module
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from unittest import mock
+
+import pytest
 
 from tests.backend.qwen_pe_stand_in import STAND_IN, sha256, stand_in_bytes
 from tests.backend.test_image_catalog_workflow import with_scene, workflow_body
 from tests.backend.test_no_instruction_texts import IMPERATIVE, CLAUSE, FIRST, TRY_AGAIN
-from tests.backend.helpers import own_name
+from tests.backend.helpers import own_name, repository_root
 
 T2I = "qwen3.5_9b_qwen_image_2.1_pe_t2i.int8_convrot.system_prompt.txt"
 I2I = "qwen3.5_9b_qwen_image_2.1_pe_i2i.int8_convrot.system_prompt.txt"
@@ -48,6 +52,27 @@ class Machine:
 
     def put(self, name, data):
         (self.folder / name).write_bytes(data)
+
+
+@pytest.fixture()
+def generation_package():
+    """The generation package under the backend's own name, loaded for one test: the core tier has no plugin API that
+    registers it. A copy another file left there is put back afterwards."""
+    name = own_name("film_suite_generation")
+
+    def take_out():
+        return {key: sys.modules.pop(key) for key in list(sys.modules) if key == name or key.startswith(name + ".")}
+
+    folder = repository_root() / "backend" / "film-suite" / "dashboard" / "generation"
+    spec = spec_from_file_location(name, folder / "__init__.py", submodule_search_locations=[str(folder)])
+    before = take_out()
+    sys.modules[name] = module_from_spec(spec)
+    try:
+        spec.loader.exec_module(sys.modules[name])
+        yield name
+    finally:
+        take_out()
+        sys.modules.update(before)
 
 
 def _is_fact(text):
@@ -119,8 +144,8 @@ def test_readiness_does_not_depend_on_the_texts(tmp_path):
     asyncio.run(with_scene(run))
 
 
-def test_the_catalog_names_no_text_and_offers_the_targets_alike(tmp_path):
-    catalog = import_module(own_name("film_suite_generation") + ".model_catalog")
+def test_the_catalog_names_no_text_and_offers_the_targets_alike(tmp_path, generation_package):
+    catalog = import_module(generation_package + ".model_catalog")
     raw = (Path(catalog.__file__).with_name("model_catalog.v1.json")).read_text(encoding="utf-8")
     assert "system_prompt" not in raw  # no catalog file entry, so the picker never counts the texts
     with Machine(tmp_path) as machine:
