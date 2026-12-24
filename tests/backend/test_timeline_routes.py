@@ -12,8 +12,10 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
 import os
+import re
 import tempfile
 from fractions import Fraction
 from pathlib import Path
@@ -123,6 +125,47 @@ def test_errors_carry_code_message_retryable_next(env):
     unknown = env.call("continuo_timeline_apply", project_ref=env.ref, expected_revision=0, ops=[{"op": "explode"}])["data"]["error"]
     assert unknown["code"] == "unknown_op" and unknown["retryable"] is False and unknown["next"]
     assert env.call("continuo_timeline_read", project_ref=env.ref)["data"]["exists"] is False, "a refused batch writes nothing"
+
+
+@pytest.mark.parametrize("op, said", [
+    *[({"op": name}, "an op is an object with an op name") for name in (["move"], {"a": 1}, None, 3)],
+    *[({"op": verb, "clip": {**take(1), "source": source}}, "clip.source must be an object")
+      for verb in ("append", "insert", "overwrite") for source in (3, "t1", ["t1"])],
+    ({"op": "place_with_parent", "take": {**take(1), "source": "t1"}}, "take.source must be an object"),
+])
+def test_a_malformed_op_is_refused_with_its_place(env, op, said):
+    """These ended as a bare 500: the shape was read before the verbs checked it."""
+    answer = env.call("continuo_timeline_apply", project_ref=env.ref, expected_revision=0,
+                      ops=[{"op": "append", "clip": take(1)}, op])
+    assert answer["http_status"] == 200 and answer["ok"] is False
+    error = answer["data"]["error"]
+    assert (error["code"], error["message"], error["op_index"]) == ("invalid_op", said, 1)
+    assert env.call("continuo_timeline_read", project_ref=env.ref)["data"]["exists"] is False
+
+
+@pytest.mark.parametrize("fault, status, code", [
+    (OSError(errno.ENOSPC, "x"), 507, "disk_full"), (OSError(errno.EMFILE, "x"), 503, "too_many_open_files"),
+    (PermissionError(errno.EACCES, "x"), 503, "file_unavailable"), (ImportError("x"), 503, "module_unavailable"),
+])
+@pytest.mark.parametrize("tool", ["continuo_timeline_read", "continuo_script_read"])
+def test_a_fault_of_the_machine_has_a_named_reason_and_no_path(env, tool, fault, status, code, caplog):
+    if isinstance(fault, OSError):
+        fault.filename = str(env.directory / "state" / "secret.json")
+    with mock.patch.object(env.api, "_project_reference_directory", side_effect=fault):
+        answer = env.call(tool, project_ref=env.ref)
+    assert (answer["ok"], answer["http_status"], answer["data"]["error"]["code"]) == (False, status, code)
+    error = answer["data"]["error"]
+    assert re.fullmatch(r"dashboard/routes/projects/\w+\.py:\d+", error["where"]), error
+    text = json.dumps(answer) + caplog.text
+    assert "secret" not in text and env.directory.parent.name not in text
+    assert error["where"] in caplog.text and type(fault).__name__ in caplog.text
+
+
+@pytest.mark.parametrize("fault", [TimeoutError("x"), ConnectionError("x"), KeyError("x")])
+def test_other_faults_are_not_renamed(env, fault):
+    with mock.patch.object(env.api, "_project_reference_directory", side_effect=fault):
+        answer = env.call("continuo_timeline_read", project_ref=env.ref)
+    assert (answer["http_status"], answer["error"]["code"]) == (500, "agent_backend_unavailable")
 
 
 def test_refs_lists_every_ref_of_every_timeline(env):

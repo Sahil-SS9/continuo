@@ -595,6 +595,7 @@ async def projects_timeline_apply(request: TimelineApplyRequest) -> dict[str, An
         revision, before = await asyncio.to_thread(_timeline_current, store, directory, project_id)
         if request.expected_revision != revision:
             raise studio_core.ProjectError("timeline_conflict", f"the timeline is at revision {revision}")
+        _timeline_module("ops").check_shape(request.ops)
         source_only = all(isinstance(op, dict) and op.get("op") == "swap_music_source" for op in request.ops)
         if not source_only:
             before = await asyncio.to_thread(_timeline_shot_link, before, store, directory, project_id)

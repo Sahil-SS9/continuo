@@ -44,8 +44,41 @@ def _render_spec_error(exc: Any) -> JSONResponse | None:
                      "valid_spec": "continuo_models_catalog families[krea2].variants[turbo|raw].submit.render_spec"}}})
 
 
+_MACHINE_FAULT_TEXTS = {
+    "disk_full": (507, "The disk is full"),
+    "too_many_open_files": (503, "Hermes has too many files open"),
+    "file_unavailable": (503, "A file could not be read or written"),
+    "module_unavailable": (503, "A part of Continuo could not be loaded"),
+}
+
+
+def _machine_fault(exc: Exception) -> JSONResponse | None:
+    """The one place that names a fault of the machine no route expected: which one and where in Continuo's own code,
+    never the file or the text of the exception. None: not such a fault, or one of a connection or a wait."""
+    if isinstance(exc, ImportError):
+        code = "module_unavailable"
+    elif not isinstance(exc, OSError) or isinstance(exc, (TimeoutError, ConnectionError)):
+        return None
+    elif exc.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)):
+        code = "disk_full"
+    else:
+        code = "too_many_open_files" if exc.errno in (errno.EMFILE, errno.ENFILE) else "file_unavailable"
+    root, where, frame = Path(__file__).resolve().parents[1], None, exc.__traceback__
+    while frame is not None:
+        try:
+            where = f"{Path(frame.tb_frame.f_code.co_filename).relative_to(root).as_posix()}:{frame.tb_lineno}"
+        except ValueError:  # not Continuo's code
+            pass
+        frame = frame.tb_next
+    import logging
+    logging.getLogger("continuo.routes").error("%s %s %s", code, type(exc).__name__, where or "unknown")
+    status, message = _MACHINE_FAULT_TEXTS[code]
+    return JSONResponse(status_code=status, content={"error": {
+        "code": code, "message": message, **({"where": where} if where else {})}})
+
+
 class FiniteValidationRoute(APIRoute):
-    """Translate only request-model failures into a finite project response."""
+    """Translate request-model failures and faults of the machine into a finite project response."""
 
     def get_route_handler(self):
         original_route_handler = super().get_route_handler()
@@ -69,6 +102,11 @@ class FiniteValidationRoute(APIRoute):
                         }
                     },
                 )
+            except (OSError, ImportError) as exc:
+                answer = _machine_fault(exc)
+                if answer is None:
+                    raise
+                return answer
 
         return finite_handler
 

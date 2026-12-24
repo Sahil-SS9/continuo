@@ -123,6 +123,20 @@ def apply_op(state: dict[str, Any], op: Any, *, capabilities: Any = (), reserved
     return work, result
 
 
+def check_shape(ops: list[Any]) -> None:
+    """What a caller may read from an op before its verb checks it: the op's name and the source of its clip or take."""
+    for index, op in enumerate(ops):
+        try:
+            if type(op) is not dict or type(op.get("op")) is not str:
+                _bad("an op is an object with an op name")
+            for key in ("clip", "take"):
+                if type(op.get(key)) is dict and type(op[key].get("source")) not in (dict, type(None)):
+                    _bad(f"{key}.source must be an object")
+        except TimelineError as exc:
+            exc.op_index = index
+            raise
+
+
 def apply_ops(state: dict[str, Any], ops: Any, *, capabilities: Any = (), reserved_places: Any = ()) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Apply a batch atomically: all verbs or none. A refusal carries ``op_index``."""
     wanted = _capabilities(capabilities)
