@@ -187,17 +187,26 @@ def test_a_running_preview_reader_moves_to_the_saved_address(ep, home, engines):
 
     hub_module = _load("film_suite_comfyui_preview_w41_settings", GEN / "comfyui_preview.py")
 
+    async def reader_opened(count):
+        # The reader has a thread of its own. After files that load a lot, one garbage collection alone can hold it for
+        # 0.3 s, so a short fixed wait is not enough. The short wait at the end sees a connection too many.
+        for _ in range(1000):
+            if len(opened) >= count:
+                break
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)
+
     async def scenario():
         _save(a)
         hub = hub_module.PreviewHub(connect=lambda url: (opened.append(url), _Socket())[1], backoff=(0.01,))
         hub.ensure_started()
-        await asyncio.sleep(0.05)
+        await reader_opened(1)
         first = hub._task
         hub.ensure_started()  # same address: the reader stays
         assert hub._task is first
         _save(b)
         hub.ensure_started()  # the next watched prompt: the reader follows the saved address
-        await asyncio.sleep(0.05)
+        await reader_opened(2)
         assert hub._task is not first
         await hub.stop()
 
