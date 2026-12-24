@@ -47,6 +47,10 @@ timeline as FCPXML 1.9, FCP 7 XML, OpenTimelineIO and EDL, the exchange formats 
 **Create** pictures from a prompt with a local model through ComfyUI, then **Edit** a selection or a mask. Each picture
 keeps the prompt, seed and settings that made it; **Use these settings** puts them back into the controls.
 
+**Pictures carry how they were made. Check this before you share one.** A new picture made by ComfyUI holds ComfyUI's
+node graph and Continuo's recipe inside the file, and the recipe contains your prompt. Anyone who gets the file can read
+it. An export with metadata off carries neither.
+
 ## Video
 
 ![The Video page](docs/media/03-video.png)
@@ -84,8 +88,8 @@ you changed the scene or the cut since then, the edit is refused and nothing is 
 
 ## Changes in 1.2.15
 
-- **Two versions of Continuo in one Hermes.** With several profiles, or after an update without a restart, each version
-  now runs its own code. Before, reading and editing the cut could answer HTTP 500.
+- **Two versions of Continuo in one Hermes.** When profiles use different versions, each version now runs its own code.
+  Before, reading and editing the cut could answer HTTP 500. An update still needs a restart of Hermes.
 - **Two profiles.** A take waiting in the second profile no longer ends with `project_folder_missing`, which also
   happened with a single version of Continuo. Stem separations and song maps in progress survive a change of profile,
   and finished pictures are collected for each profile. A Continuo backend that is open for one profile refuses a
