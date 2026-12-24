@@ -35,6 +35,10 @@ _win_io_spec = _win_io_import.spec_from_file_location("film_suite_project_store_
 _win_io = _win_io_import.module_from_spec(_win_io_spec)
 _win_io_spec.loader.exec_module(_win_io)
 from typing import Any, Callable, Iterable, Mapping
+# Also loaded by path without the dashboard package.
+_lazy_module_spec = importlib.util.spec_from_file_location("film_suite_lazy_module", Path(__file__).resolve().parents[1] / "lazy_module.py")
+_lazy_module = importlib.util.module_from_spec(_lazy_module_spec)
+_lazy_module_spec.loader.exec_module(_lazy_module)
 
 from .path_boundary import _local_path  # lane w34-sec: the lexical UNC / device guard (local_path.py)
 from .path_boundary import (
@@ -2832,7 +2836,7 @@ class ProjectStore:
     # pure), the bytes go through this store's atomic create/replace primitives. Each
     # revision is also kept as timeline.json.r<revision>; the newest KEEP_REVISIONS stay.
 
-    _TIMELINE_PACKAGE = "film_suite_timeline_core"
+    _TIMELINE_PACKAGE = _lazy_module.own_name("film_suite_timeline_core")
     _TIMELINE_REVISION_RE = re.compile(r"^timeline\.json\.r([1-9][0-9]{0,8})$")
 
     @classmethod
@@ -3236,7 +3240,7 @@ class ProjectStore:
     # is remembered in <chain_id>.requests.json with its answer. The shape lives in dashboard/chain
     # (loaded by path, pure); the bytes go through this store's atomic create/replace primitives.
 
-    _CHAIN_PACKAGE = "film_suite_chain_core"
+    _CHAIN_PACKAGE = _lazy_module.own_name("film_suite_chain_core")
     _CHAIN_FILE_RE = re.compile(r"^(ch-[0-9a-f]{8})\.json$")
     _CHAIN_KEPT_RE = re.compile(r"^(ch-[0-9a-f]{8})\.json\.r([1-9][0-9]{0,8})$")
 

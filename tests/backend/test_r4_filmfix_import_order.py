@@ -28,7 +28,7 @@ from tests.backend.helpers import ffmpeg_path, load_repository_plugin_api, repos
 
 ROOT = repository_root()
 TIMELINE = ROOT / "backend" / "film-suite" / "dashboard" / "timeline"
-PACKAGE = "film_suite_timeline_core"  # the name the backend's loader gives the package (ProjectStore._TIMELINE_PACKAGE)
+PACKAGE = "film_suite_timeline_core"  # the backend's loader adds the copy's own part (ProjectStore._TIMELINE_PACKAGE)
 
 
 def _module_names() -> list[str]:
@@ -91,7 +91,7 @@ _RESTART = """
     api = load_repository_plugin_api()
     store = api.studio_core.RecentProjectStore(hermes_home=Path(home))
     handlers = load_tools().handlers_for(api)
-    before = sorted(m for m in sys.modules if m.startswith("film_suite_timeline_core."))
+    before = sorted(m for m in sys.modules if m.startswith(api.studio_core.ProjectStore._TIMELINE_PACKAGE + "."))
     with mock.patch.object(api, "_recent_project_store_factory", return_value=store), \\
          mock.patch.object(api, "_project_store_factory", return_value=store.project_store), \\
          mock.patch.object(api, "FFMPEG_PATH", ffmpeg), mock.patch.object(api, "FFPROBE_PATH", ffprobe):

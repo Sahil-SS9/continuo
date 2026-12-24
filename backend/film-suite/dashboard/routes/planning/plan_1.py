@@ -12,7 +12,7 @@ from __future__ import annotations
 # the project lock themselves), as the read always did. Hand and Hermes use the same two routes (continuo_shot_plan_read / _write).
 # Lane w20-plan2 (architecture review finding 2): every planning file goes through planning/store.py (ProjectStore's
 # cross-process project lock, pinned folder + manifest scope, bounded checked reads, atomic publish); never reset.
-_PLANNING_PACKAGE_NAME = "film_suite_planning_core"
+_PLANNING_PACKAGE_NAME = _lazy_module.own_name("film_suite_planning_core")
 
 
 def _planning_module(name: str) -> Any:

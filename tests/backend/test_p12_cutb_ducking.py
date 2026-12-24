@@ -252,7 +252,7 @@ def test_f_the_preview_envelope_equals_the_export_envelope(env, tmp_path):
     preview = json.loads(subprocess.run([NODE, str(script)], capture_output=True, check=True, text=True).stdout)
     import importlib
     env.api._timeline_export_package()
-    render_mix = importlib.import_module("film_suite_timeline_export.render_mix")
+    render_mix = importlib.import_module(env.api._TIMELINE_EXPORT_PACKAGE_NAME + ".render_mix")
     rate = Fraction(item["source_rate"]["num"], item["source_rate"]["den"])
     start = round(Fraction(item["source_in_frame"]) / rate * SR)
     length = int(150 / 24 * SR)

@@ -8,7 +8,7 @@ from __future__ import annotations
 # ``wait_ms`` long-polls, /status reads, /cancel stops.  The package lives in
 # dashboard/timeline_export and loads on first use, so a missing package can
 # never break the import of this facade.
-_TIMELINE_EXPORT_PACKAGE_NAME = "film_suite_timeline_export"
+_TIMELINE_EXPORT_PACKAGE_NAME = _lazy_module.own_name("film_suite_timeline_export")
 _TIMELINE_EXPORT_WAIT_MS_MAX = 20_000
 _TIMELINE_EXPORT_STATE: dict[str, Any] = {}
 

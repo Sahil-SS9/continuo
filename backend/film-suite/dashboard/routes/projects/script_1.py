@@ -13,7 +13,7 @@ from __future__ import annotations
 # outside the project (exports answer exports/script/<name>). Every saved write announces
 # script.changed {project_id, revision, by, scenes} (film_events); a refused or unchanged
 # write announces nothing.
-_SCRIPT_PACKAGE_NAME = "film_suite_script_core"
+_SCRIPT_PACKAGE_NAME = _lazy_module.own_name("film_suite_script_core")
 
 
 def _script_module(name: str) -> Any:

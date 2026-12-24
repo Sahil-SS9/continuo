@@ -20,7 +20,7 @@ from tests.backend.test_timeline_export_route import _call, _finish, env  # noqa
 def _jobs_module(env):
     import sys
     env["api"]._timeline_export_package()
-    return sys.modules["film_suite_timeline_export.export_jobs"]
+    return sys.modules[env["api"]._TIMELINE_EXPORT_PACKAGE_NAME + ".export_jobs"]
 
 
 def test_a_new_queue_object_lists_the_jobs_of_the_last_one_with_their_settings(env, tmp_path):

@@ -20,7 +20,7 @@ from __future__ import annotations
 # one folder Shoot needs to approve to send a motion guide (``use`` answers it as approve_root).
 # Paths in the answers are files the Suite made in that folder, never a ledger's private path.
 
-_CONTROL_PACKAGE_NAME = "film_suite_control"
+_CONTROL_PACKAGE_NAME = _lazy_module.own_name("film_suite_control")
 _CONTROL_SCHEMA = "studio.control-layers/1"
 _CONTROL_SOURCE_PATTERN = r"^(imgjob_[0-9a-f]{32}|" + _take_ids_module.STUDIO_JOB_ID_BODY + r")$"
 _CONTROL_ITEM_PATTERN = r"^file:[0-9a-f]{64}$"
