@@ -1280,7 +1280,7 @@
      "upscale"
     ]
    },
-   "note": "LBH only, as a later take action; LBH + Refine and Ref2V are missing",
+   "note": "LBH and LBH + Refine, as later take actions; Ref2V is missing",
    "plan": "VID-010, VID-226",
    "for_lane": "video"
   },
@@ -1293,8 +1293,8 @@
    "page": "video",
    "map": {
     "finish": [
-     "minimax-h3-finish-v1",
-     "42.mode.megapixels"
+     "lbh-video-upscale-v1",
+     "megapixels"
     ]
    },
    "note": "the node takes 0.1–16 MP",
@@ -1340,9 +1340,12 @@
    "group": "LBH + Refine",
    "page": "video",
    "map": {
-    "finish": null
+    "finish": [
+     "lbh-video-upscale-v1",
+     "refine"
+    ]
    },
-   "note": null,
+   "note": "on or off, as a later take action; steps and split are fixed in the graph",
    "plan": "VID-010",
    "for_lane": "video"
   },
