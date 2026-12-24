@@ -170,8 +170,9 @@ def _thumb_take_source(owner_scope: str, item_id: str, size: int) -> tuple[str, 
             jobs, states, _reader = _thumb_picture_services(owner_scope)
             digest = _thumb_picture_digest(jobs, states, item_id)
             _thumb_learn(owner_scope, item_id, digest)
+        context = contextvars.copy_context()  # the preview thread must draw in this request's profile
         return (_thumb_cache_module.content_key("sha256:" + digest, f"picture:{size}"),
-                lambda: _thumb_picture_jpeg(owner_scope, item_id, size, digest), None)
+                lambda: context.copy().run(_thumb_picture_jpeg, owner_scope, item_id, size, digest), None)
     known = _thumb_known(owner_scope, item_id)
     proofs: dict[Path, tuple[str, tuple]] = {}
 
@@ -210,7 +211,8 @@ def _thumb_take_source(owner_scope: str, item_id: str, size: int) -> tuple[str, 
     _thumb_learn(owner_scope, item_id, str(clip))
     # The frame and width /media/feed/poster answers, so the kept preview and the page's old read look the same.
     key = _thumb_cache_module.content_key(identity, f"clip-poster:{size}")
-    return key, lambda: _thumb_clip_jpeg(owner_scope, item_id, size, clip, key), check
+    context = contextvars.copy_context()
+    return key, lambda: context.copy().run(_thumb_clip_jpeg, owner_scope, item_id, size, clip, key), check
 
 
 def _thumb_held_frame(clip: Path, identity: str, size: int) -> bytes:
