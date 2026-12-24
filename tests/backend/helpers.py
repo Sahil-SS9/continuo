@@ -18,6 +18,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 _PLUGIN_API_MODULE_NAME = "artist_agent_studio_repository_plugin_api"
 _AGENT_ROOT_ON_PATH: Path | None = None
 _repository_previews = WeakSet()
+_repository_facades = WeakSet()  # a later load takes the same sys.modules name; a test may keep the earlier one
 
 
 def repository_root() -> Path:
@@ -111,6 +112,7 @@ def load_repository_plugin_api() -> ModuleType:
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     _repository_previews.add(module._IMAGE_PREVIEW_HUB)
+    _repository_facades.add(module)
     # The picture follower looks every few seconds on its own thread. A slow test with an open picture job would meet it
     # by chance (it fetched one of four pictures that one Jobs list call was to fetch). A test about it sets the pace;
     # the shipped one stays readable.
@@ -146,7 +148,7 @@ def stop_repository_image_follower() -> None:
 def start_backend_fresh() -> None:
     """For a test that gives the backend a new Hermes home: every loaded facade forgets the profile it is bound to and
     the stores it kept for it, as in a new Hermes process. The refusal of a second home stays as it is."""
-    for module in tuple(sys.modules.values()):
+    for module in {*sys.modules.values(), *_repository_facades}:
         state = getattr(module, "__dict__", {})
         if "_BACKEND_PROFILE" not in state or "_require_backend_profile" not in state:
             continue
