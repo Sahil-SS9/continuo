@@ -29,7 +29,12 @@
     "ffmpeg",
     "ffprobe",
     "engine venv pythons",
-    "explorer/open/xdg-open"
+    "explorer/open/xdg-open",
+    "nvidia-smi",
+    "ioreg/sysctl",
+    "Python (faster-whisper)",
+    "uv",
+    "git"
   ],
   "citation_hosts": {
     "note": "source citations in dashboard/known-recordings.v1.json (validated as strings by music_core/contracts.py:827, never fetched)",
@@ -46,7 +51,12 @@
     "ffmpeg": "decode, render and export pictures, clips and sound (Cut, Deliver, Audio)",
     "ffprobe": "read the length, size and streams of media you add",
     "engine venv pythons": "optional analysis engines (beat tracking, song map, scene analysis, speech detection, inpainting), each in its own Python environment, only when you start that analysis and only if the engine is installed",
-    "explorer/open/xdg-open": "\"Show in folder\" for a file you asked to reveal"
+    "explorer/open/xdg-open": "\"Show in folder\" for a file you asked to reveal",
+    "nvidia-smi": "on Windows and Linux, when it is found on PATH: GPU name and memory for the line in the Jobs popover (while it is open, and when Hermes asks for it), and the memory in use before and after an optional beat, song or scene analysis or a stem split; it only reads",
+    "ioreg/sysctl": "on macOS instead of nvidia-smi, for the same GPU memory line; they only read",
+    "Python (faster-whisper)": "to write down the words of a sound (voice clips and takes, subtitles): a separate Python process runs faster-whisper on the CPU, when a Python on this machine has it; it downloads no model",
+    "uv": "builds the Python environment of the optional beat, song and scene engines and installs their locked packages, only when you run one of those installers",
+    "git": "fetches the pinned model code of the song and scene engines, only when you run their installers"
   },
   "background_workers": [
     "export jobs (one thread per Deliver export; cancellable from Deliver)",
