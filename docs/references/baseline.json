@@ -1,6 +1,6 @@
 {
   "schema": "studio.source-baseline/1",
-  "captured_at": "2026-12-24",
+  "captured_at": "2026-12-25",
   "installed_plugin_id": "film-suite",
   "sources": {
     "desktop": {
@@ -923,8 +923,8 @@
         "__init__.py": "7ee6de1708daaf1a5a780bcdb53fbbd894678fa422f4102469046c9fd380e028",
         "camera_flow.py": "edd7ba0a243a98c1fdeb48c3361afb6282164825b94e5ebcbc9681eea2280c8a",
         "scene_engine.py": "bf44e1e1201c27309c666bb175601e5ab866d00053f89971e573fb32654a857f",
-        "scene_runner.py": "f3e718bbbf5d19099d48f7f12f6fa9e3c8e13152eb9b5f28a6e3918b11163603",
-        "sync_eval.py": "19131d19aeaca5124c7d7af40b609767a0de198e4b12ed2c3699ce8f7d5eaa83"
+        "scene_runner.py": "1e5e01a5e8b1fca553410c88c55b5b0edad5ee9ce4568a850d4ff02f688a0e7f",
+        "sync_eval.py": "08a5b0aacc2f1640530026835b864151753e390e664c9351f88db42f382cf526"
       }
     },
     "script": {
