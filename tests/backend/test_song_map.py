@@ -59,6 +59,8 @@ FAKE_RUNNER = textwrap.dedent('''
       "events": {"ok": True, "silence": [{"start": 5.0, "end": 6.0, "confidence": 1.0}],
                  "risers": [{"start": 2.0, "end": 4.0, "confidence": 0.9}], "confidence": 0.9},
     }
+    if os.path.exists(os.path.join(here, "FAIL_WORDS")):
+        tasks["words"] = {"ok": False, "reason": "task_failed"}
     print("noise line")
     print(json.dumps({"schema": "studio.song-runner-result/1", "ok": True, "device": req["device"],
                       "tasks": {t: dict(tasks[t], wall_s=0.01) for t in req["tasks"]},
@@ -308,6 +310,105 @@ def test_missing_stems_name_their_tracks(api, env):
     assert t["melody"]["status"] == "failed" and t["melody"]["reason"] == "no_vocal_stem"
     assert t["loudness_instrumental"]["status"] == "failed" and t["loudness_instrumental"]["reason"] == "no_instrumental_stem"
     assert t["kick"]["status"] == "ready"
+
+
+NO_STEMS = {"split": "vocals_rest", "error": "stems_failed", "vocals": None, "instrumental": None}
+
+
+def test_stems_that_arrive_later_fill_the_tracks_that_need_them(api, env):
+    """A map made while ComfyUI was off is completed by the next start; what was measured without stems is kept."""
+    _install_fake(env.edir)
+    have = dict(env.state["stems"])
+    env.state["stems"] = NO_STEMS
+    first = _by_id(env.run_map())
+    env.state["stems"] = have
+    filled = env.run_map()
+    tracks = _by_id(filled)
+    assert tracks["melody"]["status"] == "ready" and tracks["loudness_instrumental"]["data"]["values"] == [-23.0] * 60
+    assert tracks["words"]["status"] == "no_vocals"                     # the recognizer read the stem (it hears a sine)
+    assert filled["stems"]["error"] is None
+    stemless = [tid for tid in tracks if tid not in {"melody", "loudness_instrumental", "words"}]
+    assert len(stemless) == 9 and all(tracks[tid] == first[tid] for tid in stemless)
+    assert [sorted(run["tasks"]) for run in env.runs()[1:]] == [["loudness", "melody", "words"]]
+    assert [t["id"] for t in filled["tracks"]] == list(first)          # same rows in the same order
+    assert env.run_map()["cached"] is True and len(env.runs()) == 2    # complete now: no third run
+    read = env.call("continuo_song_map_read", song=str(env.song), approved_roots=[str(env.folder)])["data"]
+    assert read["map"]["tracks"] == filled["tracks"]
+
+
+def test_stems_that_still_fail_keep_the_stored_map_without_an_engine_run(api, env):
+    _install_fake(env.edir)
+    env.state["stems"] = NO_STEMS
+    first = env.run_map()
+    again = env.run_map()
+    assert again["cached"] is True and again["tracks"] == first["tracks"] and len(env.runs()) == 1
+
+
+def test_an_engine_that_stops_while_filling_leaves_the_stored_map(api, env):
+    _install_fake(env.edir)
+    have = dict(env.state["stems"])
+    env.state["stems"] = NO_STEMS
+    first = env.run_map()
+    env.state["stems"] = have
+    (env.edir / "FAIL").write_text("1", encoding="utf-8")
+    stopped = env.run_map()
+    tracks = _by_id(stopped)
+    assert tracks["melody"]["reason"] == "runner_failed" and tracks["kick"]["status"] == "ready"
+    assert stopped["job"]["exit_code"] == 3 and "boom" in stopped["job"]["stderr_tail"]
+    read = env.call("continuo_song_map_read", song=str(env.song), approved_roots=[str(env.folder)])["data"]
+    assert read["map"]["tracks"] == first["tracks"]
+    (env.edir / "FAIL").unlink()
+    assert _by_id(env.run_map())["melody"]["status"] == "ready"        # the next start fills it
+
+
+def test_lyrics_written_before_the_stems_arrive_are_aligned_on_the_vocals(api, env):
+    _install_fake(env.edir)
+    have = dict(env.state["stems"])
+    env.state["stems"] = NO_STEMS
+    env.run_map()
+    env.state["lyrics"] = "never let go"
+    env.run_map()                                                        # aligned on the mix; the stems still fail
+    env.state["stems"] = have
+    tracks = _by_id(env.run_map())
+    assert tracks["melody"]["status"] == "ready"
+    assert [w["word"] for w in tracks["words"]["data"]] == ["never", "let", "go"] and tracks["words"]["lines"][0]["text"] == "never let go"
+    assert env.runs()[-1]["stems"]["vocals"] == str(env.song) and env.run_map()["cached"] is True
+
+
+def test_words_aligned_on_the_mix_survive_a_words_task_that_fails_while_filling(api, env):
+    _install_fake(env.edir)
+    have = dict(env.state["stems"])
+    env.state["stems"], env.state["lyrics"] = NO_STEMS, "never let go"
+    words = _by_id(env.run_map())["words"]
+    assert words["status"] == "ready"
+    env.state["stems"] = have
+    (env.edir / "FAIL_WORDS").write_text("1", encoding="utf-8")
+    tracks = _by_id(env.run_map())
+    assert tracks["melody"]["status"] == "ready" and tracks["words"] == words
+
+
+def test_words_of_older_lyrics_are_not_kept_for_new_ones(api, env):
+    _install_fake(env.edir)
+    have = dict(env.state["stems"])
+    env.state["stems"], env.state["lyrics"] = NO_STEMS, "never let go"
+    env.run_map()
+    env.state["stems"], env.state["lyrics"] = have, "hold on tight"
+    (env.edir / "FAIL_WORDS").write_text("1", encoding="utf-8")
+    assert _by_id(env.run_map())["words"]["status"] == "failed"
+
+
+def test_filled_tracks_count_bars_on_the_grid_of_the_stored_map(api, env):
+    """A new beat analysis between the two starts must not leave two bar counts in one map."""
+    _install_fake(env.edir)
+    have = dict(env.state["stems"])
+    env.state["stems"] = NO_STEMS
+    env.run_map()
+    env.state["stems"] = have
+    with mock.patch.object(api, "_song_map_grid", return_value=([0.25 * i for i in range(24)], [1.0 * i for i in range(6)], 6.0)):
+        filled = env.run_map()
+    tracks = _by_id(filled)
+    assert filled["clock"]["downbeats"] == [0.0, 2.0, 4.0]
+    assert tracks["snare"]["data"][0]["bar"] == tracks["melody"]["data"]["notes"][0]["bar"] == 1.5     # both at 1.0 s
 
 
 def test_routes_and_agent_tools_are_declared(api):

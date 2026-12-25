@@ -91,6 +91,8 @@ TRACKS = (
     ("melody", "Melody", "melody"),
     ("words", "Words", "words"),
 )
+# The tracks that read a separated stem, and the tasks that make them.
+STEM_TRACKS = {"loudness_instrumental": "loudness", "melody": "melody", "words": "words"}
 STATUS_LABELS = {"ready": "Ready", "not_installed": "Not installed", "failed": "Failed", "no_lyrics": "No lyrics", "no_vocals": "No vocals"}
 REASON_TEXT = {
     "not_installed": "The song engine is not installed",
@@ -394,8 +396,8 @@ def lyrics_sha(lyrics: str | None) -> str | None:
 def build(*, cache_dir: Path, audio_path: Path, track_sha256: str, duration: float, beats: list[float], downbeats: list[float],
           lyrics: str | None, stems: Callable[[], dict[str, Any]], progress: Callable[[float, str], None] = lambda f, s: None,
           device: str | None = None) -> dict[str, Any]:
-    """Cached map of (audio, engine) with the same lyrics, else one engine run.  ``stems`` is only
-    called when the engine runs (it may queue the Suite's audio-stems-v1 workflow on ComfyUI)."""
+    """Cached map of (audio, engine) with the same lyrics, else one engine run.  ``stems`` (it may queue the Suite's
+    audio-stems-v1 workflow on ComfyUI) is called when the engine runs, and for a cached map whose stems failed."""
     clock = Clock(beats, downbeats)
     record, engine_sha = locate()
     want_lyrics = lyrics_sha(lyrics)
@@ -407,6 +409,15 @@ def build(*, cache_dir: Path, audio_path: Path, track_sha256: str, duration: flo
     # (the recognizer on the stored vocal stem; sections, drums and melody stay).
     tid_now = None if want_lyrics else transcriber_id()
     want_transcriber = f"{tid_now}/{LINES_RULE}" if tid_now else None
+    if cached is not None and (cached.get("stems") or {}).get("error"):
+        # Made while the separation could not run (ComfyUI was off): ask again. With stems now, the tracks that read one
+        # are made; the others stay as measured.
+        progress(0.1, "stems")
+        stems_state = stems()
+        if not stems_state.get("error"):
+            return _fill_stem_tracks(cache_dir=cache_dir, cached=cached, record=record, audio_path=audio_path, lyrics=lyrics,
+                                     stems_state=stems_state, words_transcriber=want_transcriber, progress=progress, device=device)
+        stems = lambda: stems_state  # noqa: E731 - asked once per job, also when the words are redone below
     if cached is not None and cached.get("lyrics_sha256") == want_lyrics:
         if want_lyrics or cached.get("words_transcriber") == want_transcriber:
             cached["cached"] = True
@@ -424,9 +435,7 @@ def build(*, cache_dir: Path, audio_path: Path, track_sha256: str, duration: flo
         paths = {"vocals": stems_state.get("vocals"), "instrumental": stems_state.get("instrumental")}
         progress(0.5, "words")
         run = run_engine(record, audio_path=str(audio_path), beats=beats, stems=paths, lyrics=lyrics, tasks=("words",), device=device)
-        if run.get("ok") and ((run.get("tasks") or {}).get("words") or {}).get("ok"):
-            run["tasks"]["words"] = {**run["tasks"]["words"], "source": "lyrics",
-                                     "lines": lyric_lines(lyrics, run["tasks"]["words"].get("words") or [])}
+        _finish_words(run, lyrics=lyrics, vocals=paths["vocals"], progress=progress)
         fresh = assemble(track_sha256=track_sha256, duration=duration, clock=clock, engine_sha256=engine_sha, record=record,
                          run={"ok": bool(run.get("ok")), "tasks": run.get("tasks") or {}, "versions": run.get("versions") or {}},
                          lyrics_sha256=want_lyrics, stems_state={})
@@ -443,17 +452,56 @@ def build(*, cache_dir: Path, audio_path: Path, track_sha256: str, duration: flo
     progress(0.4, "analysing")
     paths = {"vocals": stems_state.get("vocals"), "instrumental": stems_state.get("instrumental")}
     run = run_engine(record, audio_path=str(audio_path), beats=beats, stems=paths, lyrics=lyrics, device=device)
-    if run.get("ok") and not want_lyrics and (((run.get("tasks") or {}).get("words") or {}).get("reason") == "no_lyrics"):
-        progress(0.85, "words")
-        run["tasks"]["words"] = words_from_vocals(paths.get("vocals"))
-    elif run.get("ok") and want_lyrics and ((run.get("tasks") or {}).get("words") or {}).get("ok"):
-        run["tasks"]["words"] = {**run["tasks"]["words"], "source": "lyrics",
-                                 "lines": lyric_lines(lyrics, run["tasks"]["words"].get("words") or [])}
+    _finish_words(run, lyrics=lyrics, vocals=paths["vocals"], progress=progress)
     out = assemble(track_sha256=track_sha256, duration=duration, clock=clock, engine_sha256=engine_sha, record=record, run=run,
-                   lyrics_sha256=want_lyrics, stems_state={k: v for k, v in stems_state.items() if k in {"split", "error", "source"}})
+                   lyrics_sha256=want_lyrics, stems_state=_public_stems(stems_state))
     out["words_transcriber"] = want_transcriber
     if run.get("ok"):
         _write_cache(cache_dir, track_sha256, engine_sha, out)
+    out["cached"] = False
+    return with_sung_lines(out, clock)
+
+
+def _public_stems(stems_state: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in stems_state.items() if k in {"split", "error", "source"}}
+
+
+def _finish_words(run: dict[str, Any], *, lyrics: str | None, vocals: str | None, progress: Callable[[float, str], None]) -> None:
+    """The words of an engine run: the recognizer's when the song has no lyrics, else the aligned lyrics with their lines."""
+    if not run.get("ok"):
+        return
+    words = (run.get("tasks") or {}).get("words") or {}
+    if not lyrics_sha(lyrics) and words.get("reason") == "no_lyrics":
+        progress(0.85, "words")
+        run["tasks"]["words"] = words_from_vocals(vocals)
+    elif lyrics_sha(lyrics) and words.get("ok"):
+        run["tasks"]["words"] = {**words, "source": "lyrics", "lines": lyric_lines(lyrics, words.get("words") or [])}
+
+
+def _fill_stem_tracks(*, cache_dir: Path, cached: dict[str, Any], record: dict[str, Any], audio_path: Path, lyrics: str | None,
+                      stems_state: dict[str, Any], words_transcriber: str | None,
+                      progress: Callable[[float, str], None], device: str | None) -> dict[str, Any]:
+    """A stored map that was made without stems, with the tracks that need one made from the stems there are now."""
+    progress(0.4, "analysing")
+    grid = cached.get("clock") or {}  # the new tracks count bars on the grid the kept ones are on
+    clock = Clock(grid.get("beats") or [], grid.get("downbeats") or [])
+    paths = {"vocals": stems_state.get("vocals"), "instrumental": stems_state.get("instrumental")}
+    run = run_engine(record, audio_path=str(audio_path), beats=clock.beats, stems=paths, lyrics=lyrics,
+                     tasks=tuple(t for t in TASKS if t in STEM_TRACKS.values()), device=device)
+    _finish_words(run, lyrics=lyrics, vocals=paths["vocals"], progress=progress)
+    fresh = assemble(track_sha256=cached["track_sha256"], duration=float(cached.get("duration") or 0.0), clock=clock,
+                     engine_sha256=cached["engine_sha256"], record=record, run=run, lyrics_sha256=lyrics_sha(lyrics),
+                     stems_state=_public_stems(stems_state))
+    made = {t["id"]: t for t in fresh["tracks"] if t["id"] in STEM_TRACKS}
+    out = {k: v for k, v in cached.items() if k not in {"cached", "words_migration"}}
+    for i, track in enumerate(out.get("tracks") or []):
+        # Lyrics are aligned on the mix when there are no stems: a task that fails now must not take those words away.
+        keep = track.get("status") == "ready" and cached.get("lyrics_sha256") == fresh["lyrics_sha256"]
+        if track.get("id") in made and not (keep and made[track["id"]]["status"] != "ready"):
+            out["tracks"][i] = made[track["id"]]
+    out.update({k: fresh[k] for k in ("stems", "lyrics_sha256", "job")}, words_transcriber=words_transcriber)
+    if run.get("ok"):  # a stopped engine stores nothing: the next start asks again
+        _write_cache(cache_dir, cached["track_sha256"], cached["engine_sha256"], out)
     out["cached"] = False
     return with_sung_lines(out, clock)
 
