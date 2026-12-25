@@ -144,3 +144,29 @@ def test_recognizer_python_is_found_from_the_agent_root_without_env(monkeypatch,
     monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: type("S", (), {"origin": str(fake)})() if name == "hermes_cli" else None)
     asr.python_with_whisper()
     assert str(py.resolve()) in [str(Path(c).resolve()) for c in seen if c]
+
+
+def test_recognizer_python_is_the_environment_the_backend_imports_it_from(monkeypatch, tmp_path):
+    """Hermes runs a bare Python and puts its package environment on the import path: sys.executable alone has no
+    faster_whisper, the Python of the environment that holds the package does."""
+    import importlib.util
+    from tests.backend.helpers import repository_root
+    monkeypatch.setenv("HERMES_AGENT_ROOT", str(tmp_path / "agent"))
+    spec = importlib.util.spec_from_file_location("asr_env", repository_root() / "backend" / "film-suite" / "dashboard" / "voice" / "asr.py")
+    asr = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(asr)
+    venv = tmp_path / "environments" / "one" / "venv"
+    package = venv / ("Lib/site-packages" if os.name == "nt" else "lib/python3.14/site-packages") / "faster_whisper"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("raise RuntimeError('imported into the backend')", encoding="utf-8")
+    (venv / "pyvenv.cfg").write_text("", encoding="utf-8")
+    python, older = (folder / ("Scripts/python.exe" if os.name == "nt" else "bin/python") for folder in (venv, tmp_path / "agent" / "venv"))
+    for path in (python, older):
+        path.parent.mkdir(parents=True)
+        path.write_text("", encoding="utf-8")
+    monkeypatch.delitem(sys.modules, "faster_whisper", raising=False)
+    monkeypatch.syspath_prepend(str(package.parent))
+    tried = []
+    monkeypatch.setattr(asr.subprocess, "run", lambda cmd, **_: (tried.append(cmd[0]), type("Done", (), {"returncode": 0 if Path(cmd[0]) == python else 1})())[1])
+    assert asr.python_with_whisper() == str(python)
+    assert tried == [sys.executable, str(python)]            # before the older guess, which has a Python here too

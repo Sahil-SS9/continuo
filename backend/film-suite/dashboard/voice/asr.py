@@ -40,18 +40,32 @@ print(json.dumps(out, ensure_ascii=False))
 """
 
 
+def _venv_python(venv: Path) -> str:
+    return str(venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
+
+
 def python_with_whisper() -> str | None:
-    """A Python that imports faster_whisper: this one, else the Hermes agent venv."""
+    """A Python that imports faster_whisper: this one, the environment this backend imports it from, else the Hermes agent venv."""
     candidates = [sys.executable]
+    # Hermes can run on a bare Python and add its package environment to the import path; a child started from
+    # sys.executable does not get that path, the environment's own Python does.
+    try:
+        package = importlib.util.find_spec("faster_whisper")
+    except (ImportError, ValueError):
+        package = None
+    if package is not None and package.origin:
+        venv = next((folder for folder in Path(package.origin).parents if (folder / "pyvenv.cfg").is_file()), None)
+        if venv is not None:
+            candidates.append(_venv_python(venv))
     root = os.environ.get("HERMES_AGENT_ROOT") or str(Path(os.environ.get("LOCALAPPDATA", "")) / "hermes" / "hermes-agent")
-    candidates.append(str(Path(root) / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")))
+    candidates.append(_venv_python(Path(root) / "venv"))
     # w18-amap: the backend itself runs from the Hermes agent root (hermes_cli); its venv is there even when
     # LOCALAPPDATA points elsewhere (a separate home) and HERMES_AGENT_ROOT is not set.
     try:
         import importlib.util as _iu
         spec = _iu.find_spec("hermes_cli")
         if spec is not None and spec.origin:
-            candidates.append(str(Path(spec.origin).resolve().parents[1] / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")))
+            candidates.append(_venv_python(Path(spec.origin).resolve().parents[1] / "venv"))
     except (ImportError, ValueError):
         pass
     for candidate in candidates:

@@ -557,6 +557,7 @@ tests/backend/test_w18_amap_words.py | hermes | needs the Hermes Agent checkout 
 tests/backend/test_w18_amap_words.py::test_asr_song_script_is_local_and_cpu_only | core | runs on the core machine (nothing beyond ci/requirements.txt)
 tests/backend/test_w18_amap_words.py::test_long_recognizer_segments_become_lyric_lines | core | runs on the core machine (nothing beyond ci/requirements.txt)
 tests/backend/test_w18_amap_words.py::test_recognizer_python_is_found_from_the_agent_root_without_env | core | runs on the core machine (nothing beyond ci/requirements.txt)
+tests/backend/test_w18_amap_words.py::test_recognizer_python_is_the_environment_the_backend_imports_it_from | core | runs on the core machine (nothing beyond ci/requirements.txt)
 tests/backend/test_w18_amapb_lines.py::test_a_map_with_lines_of_the_older_rule_gets_its_words_redone_without_an_engine_run | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_w18_amapb_lines.py::test_the_route_answers_the_lyric_lines | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_w18_amapb_lines.py::test_the_stored_map_read_by_the_page_and_hermes_carries_the_sung_tail | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
