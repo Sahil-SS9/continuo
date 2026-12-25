@@ -27,7 +27,9 @@ def make_clip(path, late_frames):
     support.run(FFMPEG, "-f", "lavfi", "-i", f"color=black:s=320x180:r=24:d=4,drawbox=color=white:t=fill:enable='eq(n,{FLASH})'",
                 "-f", "lavfi", "-i", f"aevalsrc='if(gte(t,{FLASH / 24})*lt(t,{FLASH / 24 + 0.1}),0.5*sin(2*PI*1000*t),0)':s={RATE}:d=4",
                 "-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", str(step))
-    support.run(FFMPEG, "-i", str(step), "-itsoffset", f"{late_frames / 24:.6f}", "-i", str(step), "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", str(path))
+    # ffmpeg 6 writes the delay in the movie's time scale, 1000 by default: 5 frames would become 9,984 samples, not 10,000.
+    support.run(FFMPEG, "-i", str(step), "-itsoffset", f"{late_frames / 24:.6f}", "-i", str(step), "-map", "0:v:0", "-map", "1:a:0", "-c", "copy",
+                "-movie_timescale", str(RATE), str(path))
     return path
 
 
