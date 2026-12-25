@@ -1,6 +1,6 @@
 {
   "schema": "studio.source-baseline/1",
-  "captured_at": "2026-12-24",
+  "captured_at": "2026-12-25",
   "installed_plugin_id": "film-suite",
   "sources": {
     "desktop": {
@@ -702,7 +702,7 @@
         "beat_calibration.py": "3b79334204ee09481d06069a38bbd4196500bede7a40a830727f412c63eb5618",
         "beat_engine.py": "b3b98b6cfd5f0c2ed898c7ddf18ace76006109f38025697342a927cedd7e7339",
         "beat_runner.py": "598d8d23b2e063d8f6f057e52c3ce756f8e2c0b8bacc8e66496347adecd5db22",
-        "contracts.py": "6a0a673303779410be4603e9036c2a631bec648f1d21724c075caad936da57c1",
+        "contracts.py": "e48fc23f192587f1b865526dc0b7f205429fdf4866aa5ee7c606901bb96fa134",
         "evidence_store.py": "b544d094c7cf24b479f89689261376a096d0081ff027b1e548504aeaa88498c6",
         "import_v6.py": "1317745ac4674e5cb53736ea7c3093836f761cd41c048d40f238ae046d971753",
         "local_recordings.py": "2b94415f569b5fab97fe8398a01897aeb9bbd2927c3436e6cd596f08ea0b351c",
