@@ -9,6 +9,7 @@ import json
 import math
 import sys
 import unittest
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
@@ -1112,6 +1113,40 @@ class MusicContractTests(unittest.TestCase):
             waveform = _waveform()
             waveform["estimated_bucket_span_seconds"] = number
             self.assertInvalid(validate_waveform, waveform)
+
+    def test_plain_numbers_keep_the_projection_and_value_of_their_json_text(self) -> None:
+        """Plain numbers are not written out and parsed back; what comes out must be what that round trip gives."""
+        class Count(int):
+            pass
+
+        class Level(float):
+            pass
+
+        numbers = [0, 1, -1, 2**63, -(2**64), 2**64 + 1, 10**400, 0.0, -0.0, 0.1, 1 / 3, 1e16, 1e-7, 5e-324, 1.7976931348623157e308, Count(7), Level(0.25)]
+        for number in numbers:
+            with self.subTest(number=repr(number)[:40]):
+                text = int.__repr__(number) if isinstance(number, int) else float.__repr__(number)
+                projection, normalized = _contracts._numeric_projection_and_value(number, "$")
+                self.assertEqual(projection.as_tuple(), Decimal(text).as_tuple())
+                for value in (normalized, _contracts._detached([number])[0]):
+                    self.assertIs(type(value), type(json.loads(text)))
+                    self.assertEqual(repr(value), repr(json.loads(text)))
+
+    def test_numbers_that_are_no_json_value_are_still_refused(self) -> None:
+        for name, number in (("nan", math.nan), ("inf", math.inf), ("-inf", -math.inf), ("int of 5001 digits", 10**5000)):
+            for read in (_contracts._detached, lambda value: _contracts._number(value, "$")):
+                with self.subTest(number=name), self.assertRaisesRegex(_contracts.MusicContractError, "must be a valid finite JSON number"):
+                    read(number)
+
+    def test_a_waveform_of_plain_numbers_is_checked_without_parsing_them_back(self) -> None:
+        count, duration = 2000, 10.0
+        waveform = {"schema": "studio.music-waveform/1", "track_sha256": "a" * 64, "waveform_id": "", "requested_bucket_rate_hz": 200,
+                    "estimated_effective_bucket_rate_hz": 200.0, "estimated_bucket_span_seconds": 0.005, "bucket_count": count,
+                    "duration_seconds": duration, "buckets": [[-index / count, index / count] for index in range(count)]}
+        with patch.object(_contracts.json, "loads", wraps=json.loads) as parse:
+            waveform["waveform_id"] = _contracts.compute_waveform_id(waveform)
+            self.assertEqual(_contracts.validate_waveform(waveform), waveform)
+        self.assertEqual(parse.call_count, 0)
 
     def test_depth_list_string_and_artifact_byte_limits(self) -> None:
         nested: object = 1

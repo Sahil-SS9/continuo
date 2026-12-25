@@ -154,8 +154,16 @@ def _string(value: Any, path: str, *, max_bytes: int = _MAX_STRING_BYTES, ascii_
     return value
 
 
+def _is_plain_number(value: Any) -> bool:
+    """A finite built-in float or a 64-bit built-in int: already its own normalized JSON value.  An analysis holds tens of
+    thousands of them and each is checked several times, so they are not written out and parsed back."""
+    return (type(value) is float and math.isfinite(value)) or (type(value) is int and value.bit_length() <= 64)
+
+
 def _numeric_projection_and_value(value: int | float, path: str) -> tuple[Decimal, int | float]:
     """Project a JSON number without invoking numeric-subclass hooks."""
+    if _is_plain_number(value):
+        return Decimal(repr(value)), value
     try:
         encoded = _canonical_json_bytes_low_level(value)
         text = encoded.decode("ascii")
@@ -384,7 +392,7 @@ def _detached(value: Any, path: str = "$", depth: int = 1) -> Any:
             _fail(path, "string normalization did not produce a built-in string")
         return normalized
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return _numeric_projection_and_value(value, path)[1]
+        return value if _is_plain_number(value) else _numeric_projection_and_value(value, path)[1]
     if isinstance(value, list):
         try:
             length = list.__len__(value)
