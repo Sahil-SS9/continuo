@@ -503,6 +503,7 @@ tests/backend/test_timeline_export_route.py | hermes | needs the Hermes Agent ch
 tests/backend/test_timeline_export_route.py::test_one_export_at_a_time_and_cancel_while_waiting | media | needs ffmpeg and ffprobe
 tests/backend/test_timeline_export_route.py::test_same_request_while_running_returns_the_same_job | media | needs ffmpeg and ffprobe
 tests/backend/test_timeline_export_route.py::test_verification_summary_maps_each_verifier_report | media | needs ffmpeg and ffprobe
+tests/backend/test_late_sound_start.py | media | needs ffmpeg and ffprobe
 tests/backend/test_timeline_export_sound.py | media | needs ffmpeg and ffprobe
 tests/backend/test_timeline_export_sound.py::test_without_sound_tracks_every_export_is_byte_identical_to_d8bdfe8 | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages
 tests/backend/test_timeline_footage.py | hermes | needs the Hermes Agent checkout (HERMES_AGENT_ROOT) or its Node packages

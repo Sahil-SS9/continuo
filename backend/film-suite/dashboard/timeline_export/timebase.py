@@ -32,6 +32,14 @@ def seconds(frames: int | Fraction, rate: Fraction) -> Fraction:
     return Fraction(frames) / rate
 
 
+def lead_silence(sound_start: Fraction, rate: int) -> str:
+    """Filter step that puts silence in front of a sound that starts later than its file, so sample N is N / rate seconds
+    into the file; empty for every other sound. The length is given (not left to ``aresample``'s time stamps): resampling
+    by time stamps cuts sound out of joined files and pads again where a file changes its channels or rate."""
+    count = round(sound_start * rate)
+    return f"adelay=delays={count}S:all=1," if count else ""
+
+
 def fcpx_time(frames: int, rate: Fraction) -> str:
     """Frames at ``rate`` as FCPXML rational seconds: ``N*den/num s``, never a decimal."""
     if frames == 0:

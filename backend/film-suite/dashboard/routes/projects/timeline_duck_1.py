@@ -36,7 +36,7 @@ def _timeline_duck_speech(op: dict[str, Any], index: int, project_id: str, state
             error.op_index = index
             raise error
         try:
-            found = speech.regions_ms(fact["path"], ffmpeg=FFMPEG_PATH, cache_dir=_timeline_speech_cache_dir())
+            found = speech.regions_ms(fact["path"], ffmpeg=FFMPEG_PATH, ffprobe=FFPROBE_PATH, cache_dir=_timeline_speech_cache_dir())
         except speech.SpeechError as exc:
             error = studio_core.ProjectError("timeline_unavailable", f"ops[{index}]: {exc}")
             error.op_index = index
@@ -99,7 +99,7 @@ def _timeline_reduck(before: dict[str, Any], after: dict[str, Any], ops: list[di
                 _TIMELINE_DUCK_NOTICE[project_id] = _TIMELINE_DUCK_NOTICES["source_offline"]
                 return {"notice": _TIMELINE_DUCK_NOTICE[project_id]}
             try:
-                regions[ref] = speech.regions_ms(fact["path"], ffmpeg=FFMPEG_PATH, cache_dir=_timeline_speech_cache_dir())["regions"]
+                regions[ref] = speech.regions_ms(fact["path"], ffmpeg=FFMPEG_PATH, ffprobe=FFPROBE_PATH, cache_dir=_timeline_speech_cache_dir())["regions"]
             except speech.SpeechError as exc:
                 _TIMELINE_DUCK_NOTICE[project_id] = _TIMELINE_DUCK_NOTICES.get(exc.code, _TIMELINE_DUCK_NOTICES["speech_failed"])
                 return {"notice": _TIMELINE_DUCK_NOTICE[project_id]}

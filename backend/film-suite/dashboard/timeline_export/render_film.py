@@ -59,7 +59,7 @@ from .errors import ExportError
 from .ffmpeg_run import CancelFn, _stop, child_env, run_ffmpeg
 from .model import Plan, PlanClip
 from .resolver import count_frames, probe_output
-from .timebase import ffmpeg_rate, ffmpeg_seconds, seconds
+from .timebase import ffmpeg_rate, ffmpeg_seconds, lead_silence, seconds
 
 AUDIO_RATE = 48000
 QUALITY = {
@@ -475,12 +475,12 @@ def _samples(frames: int, rate: Fraction) -> int:
 
 
 def _audio_chain(index: int, start_sample: int, length: int, delay: int, gain_db: float, label: str,
-                 tempo: Fraction = Fraction(1)) -> str:
+                 tempo: Fraction = Fraction(1), sound_start: Fraction = Fraction(0)) -> str:
     gain = f",volume={gain_db}dB" if gain_db else ""
     from .render_mix import source_samples, tempo_chain
     return (
         f"[{index}:a:0]aresample={AUDIO_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,"
-        f"atrim=start_sample={start_sample}:end_sample={start_sample + source_samples(length, tempo)},asetpts=N/SR/TB"
+        f"{lead_silence(sound_start, AUDIO_RATE)}atrim=start_sample={start_sample}:end_sample={start_sample + source_samples(length, tempo)},asetpts=N/SR/TB"
         f"{tempo_chain(tempo, length)}{gain},"
         f"adelay=delays={delay}S:all=1[{label}]"
     )
@@ -621,7 +621,7 @@ def render_film(
             label = f"ca{len(audio_labels)}"
             graph.append(_audio_chain(next_index, round(start), _samples(length, plan.rate),
                                       _samples(clip.record_start, plan.rate), 0.0, label,
-                                      clip.retime.tempo if clip.retime is not None else Fraction(1)))
+                                      clip.retime.tempo if clip.retime is not None else Fraction(1), clip.info.sound_start))
             audio_labels.append(label)
             next_index += 1
         if mixed is not None:

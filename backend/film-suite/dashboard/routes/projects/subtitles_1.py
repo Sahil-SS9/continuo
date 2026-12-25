@@ -317,6 +317,9 @@ def _subtitles_recognize(request: SubtitlesTranscribeRequest, timeline: dict[str
             if files[path] is None:
                 raise S.SubtitleRefusal("asr_unavailable", "The local speech recognizer (faster-whisper large-v3) is not installed.")
             language = language or files[path].get("language")
+            # The recognizer counts from the first sound of the file, the cut from the start of the file.
+            late = _timeline_module("speech").sound_start(path, FFPROBE_PATH)
+            files[path] = {**files[path], "words": [{**w, "start": w["start"] + late, "end": w["end"] + late} for w in files[path].get("words") or []]}
         words += _subtitles_record_words(files[path].get("words") or [], src, rate)
     words = [w for w in _subtitles_dedupe(words) if lo <= w["start"] < hi]
     return words, language

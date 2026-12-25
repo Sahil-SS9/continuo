@@ -39,7 +39,7 @@ def _timeline_peaks_source(project_id: str, ref: str) -> dict[str, Any]:
 
 
 def _timeline_peaks_decode(path: str) -> tuple[Any, int, int]:
-    """(float32 samples [n, channels], sample rate, channels) of the first sound stream, by ffmpeg."""
+    """(float32 samples [n, channels] from the start of the file, sample rate, channels) of the first sound stream, by ffmpeg."""
     probe = subprocess.run([str(FFPROBE_PATH), "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=sample_rate,channels",
                             "-of", "json", path], capture_output=True, text=True, encoding="utf-8", timeout=120, check=False, shell=False, env=_child_env())
     streams = json.loads(probe.stdout or "{}").get("streams") or [] if probe.returncode == 0 else []
@@ -55,12 +55,15 @@ def _timeline_peaks_decode(path: str) -> tuple[Any, int, int]:
         raise studio_core.ProjectError("timeline_unavailable", "the sound could not be decoded")
     numpy = importlib.import_module("numpy")
     data = numpy.frombuffer(done.stdout, "<f4")
-    return data[: len(data) - len(data) % channels].reshape(-1, channels), sample_rate, channels
+    data = data[: len(data) - len(data) % channels].reshape(-1, channels)
+    late = round(_timeline_module("speech").sound_start(path, FFPROBE_PATH) * sample_rate)
+    return numpy.pad(data, ((late, 0), (0, 0))) if late else data, sample_rate, channels
 
 
-def _timeline_peaks_flac(path: str, channels: int) -> dict[str, Any]:
+def _timeline_peaks_flac(path: str, channels: int, sample_rate: int) -> dict[str, Any]:
+    late = round(_timeline_module("speech").sound_start(path, FFPROBE_PATH) * sample_rate)
     argv = [str(FFMPEG_PATH), "-v", "error", "-i", path, "-map", "0:a:0", "-vn", "-t", str(_TIMELINE_PEAKS_MAX_SECONDS),
-            "-c:a", "flac", "-sample_fmt", "s16", "-compression_level", "0", "-map_metadata", "-1", "-f", "flac", "-"]
+            *(["-af", f"adelay=delays={late}S:all=1"] if late else []), "-c:a", "flac", "-sample_fmt", "s16", "-compression_level", "0", "-map_metadata", "-1", "-f", "flac", "-"]
     done = subprocess.run(argv, capture_output=True, timeout=600, check=False, shell=False, env=_child_env())
     if done.returncode != 0 or done.stdout[:4] != b"fLaC":
         raise studio_core.ProjectError("timeline_unavailable", "the sound could not be prepared for the preview")
@@ -85,7 +88,7 @@ def _timeline_peaks(project_id: str, ref: str, per_second: int, sound: bool) -> 
                            "duration_seconds": round(count / rate, 3), "buckets_per_second": per_second, "peaks": peaks,
                            "loudness": dict(audio.get("loudness") or {}) or None}
     if sound:
-        out["sound"] = {"sample_rate": rate, **_timeline_peaks_flac(path, channels)}
+        out["sound"] = {"sample_rate": rate, **_timeline_peaks_flac(path, channels, rate)}
     return out
 
 

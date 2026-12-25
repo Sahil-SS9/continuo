@@ -53,6 +53,7 @@ class SourceInfo:
     color_primaries: str | None = None
     color_transfer: str | None = None
     color_space: str | None = None
+    sound_start: Fraction = Fraction(0)  # seconds from the start of the file to its first sound (see sound_start)
 
     @property
     def is_still(self) -> bool:
@@ -76,10 +77,11 @@ class SoundInfo:
     path: Path
     sample_rate: int
     channels: int
-    samples: int | None = None  # per channel, decoded (None: not counted, e.g. a take's own sound)
+    samples: int | None = None  # per channel, from the start of the file (None: not counted, e.g. a take's own sound)
     # Lane p12-cut (CUT-021, charter cut decision 8): the original the hand-over links when ``path`` is the Music
     # analysis cache's playback copy of the same recording (the render reads ``path``; FCPXML / FCP7 / OTIO ``link``).
     link: Path | None = None
+    sound_start: Fraction = Fraction(0)
 
 
 class SourceResolver(Protocol):
@@ -113,14 +115,14 @@ class MappingResolver:
         if ref in self._sounds:
             return self._sounds[ref]
         info = self._sources.get(ref)
-        return None if info is None or not info.has_audio else SoundInfo(info.path, 48000, 2)
+        return None if info is None or not info.has_audio else SoundInfo(info.path, 48000, 2, sound_start=info.sound_start)
 
 
 def _ffprobe_json(ffprobe: Path, path: Path) -> dict[str, Any]:
     try:
         proc = subprocess.run(
             [str(ffprobe), "-v", "error", "-show_entries",
-             "format=duration:stream=index,codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,nb_frames,duration,sample_rate,channels,color_primaries,color_transfer,color_space",
+             "format=duration,start_time:stream=index,codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,nb_frames,start_time,duration,sample_rate,channels,color_primaries,color_transfer,color_space",
              "-of", "json", str(path)],
             capture_output=True, text=True, encoding="utf-8", timeout=120, check=True, env=child_env(),
         )
@@ -207,6 +209,17 @@ def nominal_rate(avg: Fraction | None, real: Fraction | None) -> tuple[Fraction 
     return min(STANDARD_RATES, key=lambda rate: abs(rate - avg)), True
 
 
+def sound_start(payload: Mapping[str, Any]) -> Fraction:
+    """Seconds from the start of the file to its first sound: a sound track can start later than the picture.
+
+    ffmpeg hands out samples from the first sound on, so whoever counts samples from the start of the file adds this."""
+    audio = next((s for s in payload.get("streams") or [] if s.get("codec_type") == "audio"), {})
+    try:
+        return max(Fraction(0), Fraction(audio["start_time"]) - Fraction(payload["format"]["start_time"]))
+    except (KeyError, TypeError, ValueError):
+        return Fraction(0)  # no time stamps: the sound counts from the start
+
+
 def probe_source(ffprobe: Path, path: Path) -> SourceInfo:
     payload = _ffprobe_json(ffprobe, path)
     streams = payload.get("streams") or []
@@ -230,7 +243,7 @@ def probe_source(ffprobe: Path, path: Path) -> SourceInfo:
         return value if isinstance(value, str) and value and value not in ("unknown", "reserved", "unspecified") else None
 
     return SourceInfo(path, frames, rate, width, height, has_audio, vfr=vfr, color_primaries=tag("color_primaries"),
-                      color_transfer=tag("color_transfer"), color_space=tag("color_space"))
+                      color_transfer=tag("color_transfer"), color_space=tag("color_space"), sound_start=sound_start(payload))
 
 
 def probe_music(ffprobe: Path, path: Path) -> MusicInfo:
@@ -245,8 +258,9 @@ def probe_music(ffprobe: Path, path: Path) -> MusicInfo:
     return MusicInfo(path, duration, int(audio.get("sample_rate") or 48000), int(audio.get("channels") or 2))
 
 
-def probe_sound(ffprobe: Path, path: Path) -> SoundInfo:
-    """Sample rate and channels of the first audio stream; samples per channel by a full decode."""
+def probe_sound(ffprobe: Path, path: Path, *, song: bool = False) -> SoundInfo:
+    """Sample rate and channels of the first audio stream; samples per channel by a full decode. An analysed ``song`` counts
+    from its first sound, as its beats and its playback copy do."""
     payload = _ffprobe_json(ffprobe, path)
     audio = next((s for s in payload.get("streams") or [] if s.get("codec_type") == "audio"), None)
     if not isinstance(audio, dict):
@@ -267,7 +281,8 @@ def probe_sound(ffprobe: Path, path: Path) -> SoundInfo:
     samples = int(found[-1]) if found and found[-1].isdigit() else 0
     if samples < 1:
         raise ExportError("source_unreadable", f"{path.name} decodes to no samples.")
-    return SoundInfo(path, rate, channels, samples)
+    start = Fraction(0) if song else sound_start(payload)
+    return SoundInfo(path, rate, channels, round(start * rate) + samples, sound_start=start)
 
 
 def sha256_file(path: Path) -> str:
@@ -377,7 +392,7 @@ class ResolvedResolver:
             return None
         key = "sound:" + ref
         if key not in self._sounds:
-            info = probe_sound(self._ffprobe, path)
+            info = probe_sound(self._ffprobe, path, song=ref in self._links)
             self._sounds[key] = replace(info, link=self._links[ref]) if ref in self._links else info
         return self._sounds[key]
 

@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from tests.backend.test_late_sound_start import FLASH, FRAME, LATE, make_clip, onset
 from tests.backend.test_timeline_audio_sources import FFMPEG, FFPROBE, TAKE, _ff, add, api, env, sounds  # noqa: F401
 
 pytestmark = pytest.mark.skipif(not FFMPEG.is_file() or not FFPROBE.is_file(), reason="ffmpeg is required")
@@ -70,6 +71,30 @@ def test_sound_true_adds_lossless_flac_of_the_source_samples(env):
     decoded, source = pcm(flac, 1)[:, 0], pcm(env.files["mp3"], 1)[:, 0]
     assert len(decoded) == len(source) == data["samples"]
     assert float(np.max(np.abs(decoded - source))) <= 1 / 32767 + 1e-6  # 16-bit quantisation only
+
+
+def test_sound_that_starts_later_than_the_picture_keeps_its_place(env):
+    """The page draws and plays source frame N from sample N / rate on, so the delay has to be in the peaks and in the FLAC."""
+    late = make_clip(env.folder / "late.mov", LATE)
+    ref = env.call("continuo_timeline_footage_add", project_ref=env.ref, paths=[str(late)])["data"]["footage"][0]["ref"]
+    data = peaks(env, ref=ref, buckets_per_second=24, sound=True)
+    assert data["samples"] == (96 + LATE) * FRAME
+    assert next(i for i, (_low, high) in enumerate(data["peaks"]) if high > 0.05) == FLASH + LATE
+    heard = pcm(base64.b64decode(data["sound"]["data_base64"]), 1)[:, 0]
+    assert len(heard) == data["samples"] and abs(onset(heard) - (FLASH + LATE) * FRAME) <= FRAME // 20
+
+
+def test_a_joined_sound_keeps_exactly_its_samples(env):
+    """Parts joined as bytes: time stamps overlap and mono turns stereo. Nothing may be cut or added at the joints."""
+    parts = [env.folder / f"part{n}.mp3" for n in range(8)]
+    for n, part in enumerate(parts):
+        _ff("-f", "lavfi", "-i", f"anoisesrc=r=48000:a=0.3:d=1:s={n}", "-ac", "2" if n > 3 else "1", str(part))
+    joined = env.folder / "joined.mp3"
+    joined.write_bytes(b"".join(part.read_bytes() for part in parts))
+    ref = env.call("continuo_timeline_audio_add", project_ref=env.ref, paths=[str(joined)])["data"]["audio"][0]["ref"]
+    data = peaks(env, ref=ref, sound=True)
+    plain = pcm(joined, data["channels"])
+    assert data["samples"] == len(plain) == len(pcm(base64.b64decode(data["sound"]["data_base64"]), data["channels"]))
 
 
 def test_a_takes_own_sound_and_the_song_answer_too(env, monkeypatch):

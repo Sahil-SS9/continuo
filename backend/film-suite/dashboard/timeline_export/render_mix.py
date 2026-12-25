@@ -47,6 +47,7 @@ from typing import Any, Callable
 from .errors import ExportError
 from .ffmpeg_run import CancelFn, child_env, run_ffmpeg
 from .model import Plan
+from .timebase import lead_silence
 
 AUDIO_RATE = 48000
 TARGET_LUFS = -14.0
@@ -102,11 +103,12 @@ def source_samples(length: int, tempo: Fraction) -> int:
 
 
 def _source_chain(index: int, *, start: int, length: int, delay: int, gain_db: float, fade_in: int, fade_out: int,
-                  mono: bool, label: str, envelope_index: int | None = None, tempo: Fraction = Fraction(1)) -> str:
+                  mono: bool, label: str, envelope_index: int | None = None, tempo: Fraction = Fraction(1),
+                  sound_start: Fraction = Fraction(0)) -> str:
     layout = "pan=stereo|c0=c0|c1=c0" if mono else "aformat=sample_fmts=fltp:channel_layouts=stereo"
     read = source_samples(length, tempo)
     chain = [f"[{index}:a:0]aresample={AUDIO_RATE}", "aformat=sample_fmts=fltp" if mono else None, layout,
-             f"atrim=start_sample={start}:end_sample={start + read}", "asetpts=N/SR/TB" + tempo_chain(tempo, length)]
+             f"{lead_silence(sound_start, AUDIO_RATE)}atrim=start_sample={start}:end_sample={start + read}", "asetpts=N/SR/TB" + tempo_chain(tempo, length)]
     if gain_db:
         chain.append(f"volume={gain_db:g}dB")
     if fade_in:
@@ -143,7 +145,7 @@ def sources(plan: Plan) -> list[dict[str, Any]]:
             start = Fraction(clip.source_in) / clip.source_rate * AUDIO_RATE
             out.append({"role": "dialogue", "path": clip.info.path, "start": round(start), "length": samples(length, plan.rate),
                         "delay": samples(clip.record_start, plan.rate), "gain_db": 0.0, "fade_in": 0, "fade_out": 0,
-                        "mono": False, "what": f"clip sound {clip.id}",
+                        "mono": False, "what": f"clip sound {clip.id}", "sound_start": clip.info.sound_start,
                         "tempo": clip.retime.tempo if clip.retime is not None else Fraction(1)})
     for sound in plan.sounds:
         if sound.record_start >= total:
@@ -159,7 +161,7 @@ def sources(plan: Plan) -> list[dict[str, Any]]:
         out.append({"role": sound.role, "path": sound.info.path, "start": round(start), "length": clip_length,
                     "delay": samples(sound.record_start, plan.rate), "gain_db": sound.gain_db, "fade_in": fade_in,
                     "fade_out": fade_out, "mono": sound.info.channels == 1, "what": f"{sound.track} {sound.id}",
-                    "keys": sound.volume_keys, "source_rate": sound.source_rate})
+                    "keys": sound.volume_keys, "source_rate": sound.source_rate, "sound_start": sound.info.sound_start})
     return out
 
 
@@ -202,7 +204,7 @@ def _render_mix(plan: Plan, folder: Path, work: Path, *, ffmpeg: Path, should_ca
             count += 1
         common = dict(start=source["start"], length=source["length"], delay=source["delay"], gain_db=source["gain_db"],
                       fade_in=source["fade_in"], fade_out=source["fade_out"], mono=source["mono"],
-                      tempo=source.get("tempo", Fraction(1)))
+                      tempo=source.get("tempo", Fraction(1)), sound_start=source.get("sound_start", Fraction(0)))
         graph.append(_source_chain(source_index, label=label, envelope_index=envelope_index, **common))
         by_role[source["role"]].append(label)
         if music_dry and source["role"] == "music":

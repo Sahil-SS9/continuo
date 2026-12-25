@@ -11,6 +11,7 @@ import asyncio
 import base64
 import io
 import json
+import shutil
 from unittest import mock
 
 import numpy as np
@@ -18,6 +19,7 @@ import pytest
 from PIL import Image
 
 from tests.backend.fixtures.timeline_export import support
+from tests.backend.test_late_sound_start import LATE, make_clip
 from tests.backend.test_timeline_audio_sources import FFMPEG, TAKE, _ff, api, env, sounds  # noqa: F401
 
 S = support.submodule("subtitles")
@@ -89,6 +91,22 @@ def test_one_call_creates_a_track_from_the_cut_sound_at_record_frames(cut):
     # The file is recognised once; the second run reads the cache by content.
     _transcribe(cut)
     assert len(cut.asr_calls) == 1  # the line file once (the take clips' own sound is off in Cut by default)
+
+
+def test_words_of_a_sound_that_starts_later_than_its_picture_sit_where_they_are_heard(cut, tmp_path):
+    """The recognizer counts from the first sound of the file, the cut from the start of the file."""
+    shutil.copyfile(make_clip(tmp_path / "late.mov", LATE), tmp_path / "take.mp4")
+    revision = cut.call("continuo_timeline_read", project_ref=cut.ref)["data"]["revision"]
+    placed = cut.call("continuo_timeline_apply", project_ref=cut.ref, expected_revision=revision, ops=[
+        {"op": "place_audio", "role": "dialogue", "at_frame": 0, "clip": {"source": {"kind": "take", "ref": TAKE}, "duration_frames": 48}}])
+    assert "error" not in placed["data"], placed
+    with mock.patch.object(cut.api, "_subtitles_transcribe_file", lambda path, language: {"language": "en", "words": WORDS}):
+        for _again in ("recognised", "from the cache"):
+            _transcribe(cut, range={"in_frame": 0, "out_frame": LINE_AT})
+            cue = _call(cut, "continuo_subtitles_read", project_ref=cut.ref)["data"]["cues"][0]
+            assert cue["start"] == round((WORDS[0]["start"] + LATE / 24) * 24)
+    [cached] = cut.api._subtitles_asr_cache().glob("*.json")
+    assert json.loads(cached.read_text(encoding="utf-8"))["words"] == WORDS  # as recognised: caches made before stay right
 
 
 def test_hermes_and_the_hand_edit_the_same_track_and_edits_survive_a_new_transcription(cut):

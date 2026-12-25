@@ -102,7 +102,7 @@ def duck_env(env, material):
 
 
 def test_the_detector_finds_the_line_where_it_was_placed_and_not_the_noise(material, tmp_path):
-    found = speech.regions_ms(material["voice"], ffmpeg=FFMPEG, cache_dir=tmp_path / "speech")
+    found = speech.regions_ms(material["voice"], ffmpeg=FFMPEG, ffprobe=FFPROBE, cache_dir=tmp_path / "speech")
     regions = found["regions"]
     assert found["detector"] == speech.DETECTOR and found["cached"] is False and regions
     first, last = regions[0], regions[-1]
@@ -110,13 +110,13 @@ def test_the_detector_finds_the_line_where_it_was_placed_and_not_the_noise(mater
     assert abs(first[0] - onset) <= 100, (regions, onset)  # onset within 100 ms of the first word
     assert abs(last[1] - material["speech_end"] * 1000) <= 600, (regions, material["speech_end"])
     assert all(r[0] >= onset - 100 for r in regions)  # nothing in the 2 s of noise before it
-    again = speech.regions_ms(material["voice"], ffmpeg=FFMPEG, cache_dir=tmp_path / "speech")
+    again = speech.regions_ms(material["voice"], ffmpeg=FFMPEG, ffprobe=FFPROBE, cache_dir=tmp_path / "speech")
     assert again["cached"] is True and again["regions"] == regions
     assert (tmp_path / "speech" / f"{found['sha256']}.json").is_file()
 
 
 def test_loud_noise_bursts_are_not_speech(material, tmp_path):
-    assert speech.regions_ms(material["slam"], ffmpeg=FFMPEG, cache_dir=tmp_path / "speech")["regions"] == []
+    assert speech.regions_ms(material["slam"], ffmpeg=FFMPEG, ffprobe=FFPROBE, cache_dir=tmp_path / "speech")["regions"] == []
 
 
 def test_a_model_that_is_not_the_pinned_one_is_refused(tmp_path, monkeypatch, material):
@@ -126,7 +126,7 @@ def test_a_model_that_is_not_the_pinned_one_is_refused(tmp_path, monkeypatch, ma
     monkeypatch.setenv("FILM_SUITE_SPEECH_ENGINE_DIR", str(fake))
     speech._SESSION.clear()
     with pytest.raises(speech.SpeechError) as caught:
-        speech.regions_ms(material["voice"], ffmpeg=FFMPEG)
+        speech.regions_ms(material["voice"], ffmpeg=FFMPEG, ffprobe=FFPROBE)
     assert caught.value.code == "speech_engine_mismatch"
     speech._SESSION.clear()
 
