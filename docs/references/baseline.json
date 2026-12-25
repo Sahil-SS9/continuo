@@ -1,6 +1,6 @@
 {
   "schema": "studio.source-baseline/1",
-  "captured_at": "2026-12-24",
+  "captured_at": "2026-12-25",
   "installed_plugin_id": "film-suite",
   "sources": {
     "desktop": {
@@ -1042,7 +1042,7 @@
       "repository_directory": "backend/film-suite/dashboard/voice",
       "files": {
         "__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-        "asr.py": "cb22d172731288f470957d626fc6c830e82095206bab6d3cbe5e817949716b77",
+        "asr.py": "aa7867ab6789e8fabc874dc7dc00e802a77483a039433b2ca286f668995ceb0e",
         "runner.py": "37d2443f96f3c6d1bde83cb1462e1144745163a6063138ee6c3cc97589209459",
         "store.py": "2fb6aef9c0e10b94e52d0207cfebe12ebe9d8ec8c34d6eabf5f07a7241cf74bb",
         "takecut.py": "d2fc4a24ac69b5aabc03b828af7675906b7621f0616ec530d69d0ebba2118abd",
