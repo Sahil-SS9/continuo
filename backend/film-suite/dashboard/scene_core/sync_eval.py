@@ -81,6 +81,7 @@ def global_offset(scores: np.ndarray) -> dict[str, Any]:
 def music_like(audio: np.ndarray, sr: int) -> tuple[bool, float]:
     """Low-energy ratio (Scheirer-Slaney): speech has pauses, a band mix has none."""
     a = np.asarray(audio, dtype=np.float64)
+    a = np.trim_zeros(a, "f") if a.any() else a  # silence before the sound starts (a late track gets it) is no pause in it
     hop = max(1, sr // 50)
     if len(a) < hop * 60:
         return False, float("nan")

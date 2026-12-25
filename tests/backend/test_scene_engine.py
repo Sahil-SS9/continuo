@@ -12,8 +12,10 @@ import os
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -129,6 +131,68 @@ class FakeEngine(unittest.TestCase):
         self.assertEqual(self.mod.choose_device("busy"), "cpu")
         # ComfyUI not running: nothing else holds the GPU (the song map has the same rule).
         self.assertEqual(self.mod.choose_device("unreachable"), gpu)
+
+
+class SoundOnThePictureClock(unittest.TestCase):
+    """The runner's sound starts with the first picture whatever the file's two start times are, so a frame and the
+    sound under it keep the same index. PyAV lives in the engine only: a stand-in container speaks its protocol."""
+    RATE = 48000
+
+    def sound(self, *, picture_start, sound_start, video=True):
+        spec = importlib.util.spec_from_file_location("scene_runner_t", CORE / "scene_runner.py")
+        runner = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(os.environ):  # the runner sets the engine's offline switches when it is loaded
+            spec.loader.exec_module(runner)
+        tone = np.arange(1, 4801, dtype=np.float32) / 4800
+
+        def frame(first):
+            block = tone[first:first + 1200]
+            time = None if sound_start is None else sound_start + first / self.RATE
+            return types.SimpleNamespace(time=time, to_ndarray=lambda: block.reshape(1, -1))
+
+        pictures = [types.SimpleNamespace(time=picture_start)] if video else []
+        container = types.SimpleNamespace(
+            streams=types.SimpleNamespace(audio=[object()], video=pictures), close=lambda: None,
+            decode=lambda audio=None, video=None: iter(pictures) if audio is None else (frame(first) for first in range(0, 4800, 1200)))
+        held = []
+
+        def resample(block):  # like the real one it answers late: nothing for the first frame, the rest at the end
+            ready = held[:]
+            held[:] = [] if block is None else [block]
+            return ready
+        av = types.SimpleNamespace(open=lambda path: container, AudioResampler=lambda **_: types.SimpleNamespace(resample=resample))
+        with mock.patch.dict(sys.modules, {"av": av}):
+            return runner._audio("take.mp4", sr=self.RATE), tone
+
+    def test_sound_that_starts_later_than_the_picture_gets_silence_in_front(self):
+        got, tone = self.sound(picture_start=0.0, sound_start=5 / 24)
+        np.testing.assert_array_equal(got, np.concatenate([np.zeros(10000, np.float32), tone]))
+        self.assertEqual(got.dtype, np.float32)
+
+    def test_sound_that_starts_before_the_picture_is_cut_to_it(self):
+        got, tone = self.sound(picture_start=0.05, sound_start=0.0)
+        np.testing.assert_array_equal(got, tone[2400:])
+
+    def test_a_sound_that_ends_before_the_first_picture_is_no_sound(self):
+        self.assertIsNone(self.sound(picture_start=0.5, sound_start=0.0)[0])
+
+    def test_silence_in_front_does_not_turn_music_into_speech(self):
+        spec = importlib.util.spec_from_file_location("sync_eval_t", CORE / "sync_eval.py")
+        sync_eval = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sync_eval)
+        music = 0.2 * np.sin(np.arange(3 * 16000) * 2 * np.pi * 220 / 16000)
+        speech = music * (np.arange(music.size) // 4000 % 4 != 3)                 # a pause in every second
+        for sound, is_music in ((music, True), (speech, False), (np.zeros(3 * 16000), True)):
+            self.assertIs(sync_eval.music_like(sound, 16000)[0], is_music)
+            self.assertEqual(sync_eval.music_like(np.pad(sound, (8000, 0)), 16000), sync_eval.music_like(sound, 16000))
+        self.assertFalse(sync_eval.music_like(np.zeros(0), 16000)[0])
+
+    def test_equal_starts_no_picture_and_unknown_times_leave_the_sound_alone(self):
+        for case in ({"picture_start": 1.0, "sound_start": 1.0}, {"picture_start": 0.0, "sound_start": 0.2, "video": False},
+                     {"picture_start": None, "sound_start": 0.2}, {"picture_start": 0.0, "sound_start": None}):
+            with self.subTest(case):
+                got, tone = self.sound(**case)
+                np.testing.assert_array_equal(got, tone)
 
 
 def _real():

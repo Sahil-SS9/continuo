@@ -74,22 +74,44 @@ def _frames(path, *, size=None, fmt="rgb24"):
     return np.stack(out), fps
 
 
+def _first_picture_s(path):
+    """When the first picture that can be decoded is shown (``_frames`` counts from it), or None."""
+    import av
+    c = av.open(str(path))
+    f = next(c.decode(video=0), None) if c.streams.video else None
+    c.close()
+    return f.time if f is not None else None
+
+
 def _audio(path, sr=16000):
+    """Mono samples on the picture's clock: sample 0 sounds with the first picture, also when the file starts its sound
+    later (silence goes in front) or earlier (cut off)."""
     import av
     import numpy as np
     c = av.open(str(path))
     if not c.streams.audio:
         c.close()
         return None
+    sound_start = None
     rs = av.AudioResampler(format="flt", layout="mono", rate=sr)
     parts = []
     for f in c.decode(audio=0):
+        if sound_start is None:
+            sound_start = f.time
         for g in rs.resample(f):
             parts.append(g.to_ndarray().reshape(-1))
     for g in rs.resample(None):
         parts.append(g.to_ndarray().reshape(-1))
     c.close()
-    return np.concatenate(parts).astype("float32") if parts else None
+    if not parts:
+        return None
+    sound = np.concatenate(parts).astype("float32")
+    picture_start = _first_picture_s(path)
+    if picture_start is None or sound_start is None:
+        return sound
+    delay = round((sound_start - picture_start) * sr)
+    sound = np.pad(sound, (delay, 0)) if delay > 0 else sound[-delay:]
+    return sound if sound.size else None
 
 
 # ------------------------------------------------------------------ cuts
